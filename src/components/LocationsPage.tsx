@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import { Camera, ChevronDown, ChevronRight, FolderPlus, Minus, Package, Plus, Printer, X } from 'lucide-react';
+import { Camera, ChevronDown, ChevronRight, Download, FolderPlus, Minus, Package, Plus, Printer, X } from 'lucide-react';
 import { InventoryItem, LocationNode, LocationType } from '../types/inventory';
-import { fileToCompressedDataUrl, getLocationItemsCount, getLocationPath } from '../utils/storage';
-import { QrCodeBox } from './QrCodeBox';
+import { fileToCompressedDataUrl, formatLocationPath, getLocationItemsCount, getLocationPath } from '../utils/storage';
+import { downloadQrLabelPng, QrCodeBox } from './QrCodeBox';
 
 interface LocationsPageProps {
   locations: LocationNode[];
   items: InventoryItem[];
   selectedLocationId: string;
   onSelectLocation: (id: string) => void;
-  onAddLocation: (loc: Omit<LocationNode, 'id' | 'qrCode'>) => void;
+  onAddLocation: (loc: Omit<LocationNode, 'id' | 'qrCode'>) => LocationNode;
   onUpdateLocationPhoto: (locId: string, photoUrl: string) => void;
   onAdjustQty: (itemId: string, delta: number) => void;
   onOpenItem: (item: InventoryItem) => void;
@@ -37,6 +37,7 @@ export function LocationsPage({
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState<LocationType>('box');
   const [newParent, setNewParent] = useState(selectedLocationId);
+  const [createdQrLoc, setCreatedQrLoc] = useState<LocationNode | null>(null);
 
   const selectedLoc = locations.find((l) => l.id === selectedLocationId) ?? locations[0];
   const childLocations = locations.filter((l) => l.parentId === selectedLoc.id);
@@ -195,13 +196,28 @@ export function LocationsPage({
                 <QrCodeBox value={selectedLoc.qrCode} size={68} />
                 <div className="space-y-1.5">
                   <div className="text-xs font-semibold text-[#141b2b]">QR-этикетка</div>
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="h-7 px-2.5 rounded-md bg-[#4f46e5] text-white text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Printer className="w-3 h-3" /> Печать QR
-                  </button>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="h-7 px-2.5 rounded-md bg-[#4f46e5] text-white text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Printer className="w-3 h-3" /> Печать
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void downloadQrLabelPng(
+                          selectedLoc.qrCode,
+                          selectedLoc.name,
+                          formatLocationPath(selectedLoc.id, locations)
+                        )
+                      }
+                      className="h-7 px-2 rounded-md border border-[#e5e7eb] bg-white hover:bg-[#f3f4f6] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Download className="w-3 h-3 text-[#4f46e5]" /> PNG
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -380,7 +396,7 @@ export function LocationsPage({
               type="button"
               disabled={!newName.trim()}
               onClick={() => {
-                onAddLocation({
+                const created = onAddLocation({
                   name: newName.trim(),
                   type: newType,
                   parentId: newParent || null,
@@ -388,11 +404,61 @@ export function LocationsPage({
                 });
                 setNewName('');
                 setNewModalOpen(false);
+                setCreatedQrLoc(created);
               }}
               className="w-full h-9 rounded-lg bg-[#4f46e5] disabled:opacity-50 text-white text-xs font-medium cursor-pointer"
             >
-              Создать
+              Создать и получить QR
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Модалка готового QR-кода сразу после создания места/коробки */}
+      {createdQrLoc && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setCreatedQrLoc(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white border border-[#e5e7eb] p-5 space-y-4 text-center"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[#141b2b]">QR-код создан!</h3>
+              <button type="button" onClick={() => setCreatedQrLoc(null)} className="cursor-pointer">
+                <X className="w-4 h-4 text-[#6b7280]" />
+              </button>
+            </div>
+            <div className="flex justify-center py-3 bg-[#f9f9ff] rounded-xl border border-[#e5e7eb]">
+              <QrCodeBox value={createdQrLoc.qrCode} size={148} />
+            </div>
+            <div className="space-y-0.5">
+              <div className="text-base font-semibold text-[#141b2b]">{createdQrLoc.name}</div>
+              <div className="text-xs font-mono text-[#3525cd]">{createdQrLoc.qrCode}</div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  void downloadQrLabelPng(
+                    createdQrLoc.qrCode,
+                    createdQrLoc.name,
+                    formatLocationPath(createdQrLoc.id, locations)
+                  )
+                }
+                className="h-9 rounded-lg border border-[#e5e7eb] bg-white hover:bg-[#f3f4f6] text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-[#4f46e5]" /> Скачать PNG
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-9 rounded-lg bg-[#4f46e5] text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" /> Печать
+              </button>
+            </div>
           </div>
         </div>
       )}

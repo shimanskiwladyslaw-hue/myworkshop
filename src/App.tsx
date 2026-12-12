@@ -389,7 +389,7 @@ export function App() {
     notify('Позиция удалена');
   };
 
-  const handleAddLocation = (draft: Omit<LocationNode, 'id' | 'qrCode'>) => {
+  const handleAddLocation = (draft: Omit<LocationNode, 'id' | 'qrCode'>): LocationNode => {
     const id = `loc-${Date.now()}`;
     const qrCode = `LOC-${Date.now().toString().slice(-6)}`;
     const newLoc: LocationNode = { ...draft, id, qrCode };
@@ -400,6 +400,7 @@ export function App() {
     }));
     setSelectedLocationId(id);
     notify(`Создано место: ${draft.name}`);
+    return newLoc;
   };
 
   const handleUpdateLocationPhoto = async (locId: string, photoUrl: string) => {

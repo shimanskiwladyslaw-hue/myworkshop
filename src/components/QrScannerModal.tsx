@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Minus, Plus, QrCode, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Html5Qrcode } from 'html5-qrcode';
+import { Camera, ImagePlus, Minus, Plus, QrCode, RefreshCw, X } from 'lucide-react';
 import { InventoryItem, LocationNode } from '../types/inventory';
 import { formatLocationPath } from '../utils/storage';
 
@@ -12,6 +13,8 @@ interface QrScannerModalProps {
   onAddItemInLocation: (locId: string) => void;
 }
 
+const READER_ID = 'myworkshop-qr-reader';
+
 export function QrScannerModal({
   open,
   locations,
@@ -20,62 +23,158 @@ export function QrScannerModal({
   onAdjustQty,
   onAddItemInLocation,
 }: QrScannerModalProps) {
-  const [code, setCode] = useState('LOC-GAR-S01-P02-O01-C05');
+  const [code, setCode] = useState('');
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const scannerRef = useRef<Html5Qrcode | null>(null);
+
+  const stopCamera = async () => {
+    const s = scannerRef.current;
+    if (!s) return;
+    try {
+      if (s.isScanning) {
+        await s.stop();
+      }
+      s.clear();
+    } catch {
+      // Ignore cleanup errors
+    } finally {
+      scannerRef.current = null;
+      setCameraActive(false);
+    }
+  };
+
+  const startCamera = async () => {
+    setCameraError('');
+    await stopCamera();
+    try {
+      const scanner = new Html5Qrcode(READER_ID);
+      scannerRef.current = scanner;
+      await scanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        (decodedText) => {
+          setCode(decodedText.trim());
+          void stopCamera();
+        },
+        () => {}
+      );
+      setCameraActive(true);
+    } catch (err) {
+      setCameraActive(false);
+      setCameraError(
+        err instanceof Error
+          ? 'Не удалось открыть камеру. Проверьте разрешение камеры или загрузите фото QR.'
+          : 'Камера недоступна'
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (!open) {
+      void stopCamera();
+      setCode('');
+      setCameraError('');
+      return;
+    }
+    const timer = setTimeout(() => {
+      void startCamera();
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      void stopCamera();
+    };
+  }, [open]);
+
+  const handleScanFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCameraError('');
+    try {
+      await stopCamera();
+      const scanner = new Html5Qrcode(READER_ID);
+      const result = await scanner.scanFile(file, true);
+      setCode(result.trim());
+      scanner.clear();
+    } catch {
+      setCameraError('На фото не удалось распознать QR-код. Попробуйте другое фото или введите код вручную.');
+    }
+  };
 
   if (!open) return null;
 
   const q = code.trim().toLowerCase();
-  const matchedLoc = locations.find((l) => l.qrCode.toLowerCase() === q);
-  const matchedItem = items.find((i) => i.qrCode.toLowerCase() === q || i.sku.toLowerCase() === q);
+  const matchedLoc = q ? locations.find((l) => l.qrCode.toLowerCase() === q) : undefined;
+  const matchedItem = q
+    ? items.find((i) => i.qrCode.toLowerCase() === q || i.sku.toLowerCase() === q)
+    : undefined;
   const locItems = matchedLoc ? items.filter((i) => i.locationId === matchedLoc.id) : [];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center sm:p-4" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center sm:p-4"
+      onClick={onClose}
+    >
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-white border border-[#e5e7eb] overflow-hidden shadow-2xl max-h-[90vh] flex flex-col"
       >
-        {/* Имитация видоискателя камеры */}
+        {/* Камера и ввод кода */}
         <div className="bg-[#141b2b] text-white p-4 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold flex items-center gap-2">
               <QrCode className="w-4 h-4 text-[#c3c0ff]" /> Сканер QR-меток
             </span>
             <button type="button" onClick={onClose} className="text-white/70 hover:text-white cursor-pointer">
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
+
+          <div
+            id={READER_ID}
+            className="w-full rounded-xl overflow-hidden bg-black/40 min-h-[200px] flex items-center justify-center text-xs text-white/60"
+          />
+
+          {cameraError && (
+            <div className="p-2.5 rounded-lg bg-[#be123c]/25 border border-[#fb7185]/40 text-xs text-[#fecdd3]">
+              {cameraError}
+            </div>
+          )}
+
           <div className="flex gap-2">
-            <input
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="Введите или вставьте QR-код..."
-              className="flex-1 h-9 px-3 rounded-lg bg-white/10 border border-white/20 text-xs text-white placeholder:text-white/50 focus:outline-none focus:border-[#c3c0ff]"
-            />
+            <button
+              type="button"
+              onClick={() => void startCamera()}
+              className="flex-1 h-9 rounded-lg bg-[#4f46e5] hover:bg-[#3525cd] text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              {cameraActive ? <RefreshCw className="w-3.5 h-3.5" /> : <Camera className="w-3.5 h-3.5" />}
+              <span>{cameraActive ? 'Перезапустить' : 'Включить камеру'}</span>
+            </button>
+
+            <label className="flex-1 h-9 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer">
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span>Фото QR</span>
+              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleScanFile} />
+            </label>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {['LOC-GAR-S01-P02-O01-C05', 'LOC-GAR-O02-C03', 'ITM-MAK-DDF485'].map((sample) => (
-              <button
-                key={sample}
-                type="button"
-                onClick={() => setCode(sample)}
-                className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-mono cursor-pointer"
-              >
-                {sample}
-              </button>
-            ))}
-          </div>
+
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="Или введите код вручную (напр. LOC-...)"
+            className="w-full h-9 px-3 rounded-lg bg-white/10 border border-white/20 text-xs text-white placeholder:text-white/50 focus:outline-none focus:border-[#c3c0ff]"
+          />
         </div>
 
-        {/* Bottom-sheet результат */}
-        <div className="p-4 space-y-3">
+        {/* Результат сканирования */}
+        <div className="p-4 space-y-3 overflow-y-auto">
           {matchedLoc ? (
             <>
               <div>
                 <div className="text-xs text-[#6b7280]">{formatLocationPath(matchedLoc.id, locations)}</div>
                 <h3 className="text-base font-semibold text-[#141b2b]">{matchedLoc.name}</h3>
               </div>
-              <div className="space-y-2 max-h-56 overflow-y-auto">
+              <div className="space-y-2 max-h-48 overflow-y-auto">
                 {locItems.length === 0 ? (
                   <div className="text-xs text-[#6b7280] py-3 text-center">Ячейка пуста</div>
                 ) : (
@@ -131,9 +230,13 @@ export function QrScannerModal({
                 Остаток: {matchedItem.qty} {matchedItem.unit}
               </div>
             </div>
+          ) : q ? (
+            <div className="py-4 text-center text-xs text-[#6b7280]">
+              Код <b className="font-mono">{code}</b> не найден в текущем адресе.
+            </div>
           ) : (
-            <div className="py-6 text-center text-xs text-[#6b7280]">
-              Код не найден в локальной базе. Выберите тестовый код выше или введите существующий QR.
+            <div className="py-2 text-center text-xs text-[#6b7280]">
+              Наведите камеру на QR-код коробки, полки или предмета.
             </div>
           )}
         </div>
