@@ -204,9 +204,13 @@ export function AddItemModal({ open, locations, defaultLocationId, onClose, onCr
               {photos.map((p, idx) => (
                 <img key={idx} src={p} alt="" className="w-12 h-12 rounded-lg object-cover border border-[#e5e7eb]" />
               ))}
-              <label className="h-12 px-3 rounded-lg border border-dashed border-[#c7c4d8] hover:border-[#4f46e5] inline-flex items-center gap-1.5 text-xs text-[#6b7280] cursor-pointer">
+              <label className="h-12 px-3 rounded-lg border border-[#4f46e5] bg-[#eef2ff] hover:bg-[#e2dfff] inline-flex items-center gap-1.5 text-xs font-medium text-[#3525cd] cursor-pointer">
                 <Camera className="w-4 h-4" />
-                <span>Загрузить фото</span>
+                <span>Сделать фото</span>
+                <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFile} />
+              </label>
+              <label className="h-12 px-3 rounded-lg border border-dashed border-[#c7c4d8] hover:border-[#4f46e5] inline-flex items-center gap-1.5 text-xs text-[#6b7280] cursor-pointer">
+                <span>Из галереи</span>
                 <input type="file" accept="image/*" className="hidden" onChange={handleFile} />
               </label>
             </div>

@@ -243,11 +243,17 @@ export function LocationsPage({
                   ) : (
                     <span className="text-[11px] text-[#6b7280]">Фото зоны не прикреплено</span>
                   )}
-                  <label className="h-7 px-2.5 rounded-md border border-[#e5e7eb] bg-white hover:bg-[#f3f4f6] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer">
-                    <Camera className="w-3 h-3 text-[#4f46e5]" />
-                    <span>{selectedLoc.photoUrl ? 'Заменить фото' : 'Фото места'}</span>
-                    <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
-                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <label className="h-7 px-2.5 rounded-md border border-[#4f46e5] bg-[#eef2ff] hover:bg-[#e2dfff] text-[11px] font-medium text-[#3525cd] inline-flex items-center gap-1 cursor-pointer">
+                      <Camera className="w-3 h-3" />
+                      <span>Снять</span>
+                      <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoUpload} />
+                    </label>
+                    <label className="h-7 px-2 rounded-md border border-[#e5e7eb] bg-white hover:bg-[#f3f4f6] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer">
+                      <span>Файл</span>
+                      <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
+                    </label>
+                  </div>
                 </div>
               </div>
             </div>

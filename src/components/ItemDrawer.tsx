@@ -91,9 +91,13 @@ export function ItemDrawer({
                   <img src={p} alt="" className="w-full h-full object-cover" />
                 </button>
               ))}
-              <label className="w-12 h-12 rounded-lg border border-dashed border-[#c7c4d8] hover:border-[#4f46e5] flex flex-col items-center justify-center text-[10px] text-[#6b7280] cursor-pointer shrink-0">
+              <label className="w-12 h-12 rounded-lg border border-[#4f46e5] bg-[#eef2ff] hover:bg-[#e2dfff] flex flex-col items-center justify-center text-[10px] text-[#3525cd] font-medium cursor-pointer shrink-0">
                 <Camera className="w-4 h-4 mb-0.5" />
-                <span>+ Фото</span>
+                <span>Камера</span>
+                <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoUpload} />
+              </label>
+              <label className="w-12 h-12 rounded-lg border border-dashed border-[#c7c4d8] hover:border-[#4f46e5] flex flex-col items-center justify-center text-[10px] text-[#6b7280] cursor-pointer shrink-0">
+                <span>Файл</span>
                 <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
               </label>
             </div>
