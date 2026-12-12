@@ -2,7 +2,7 @@ import JSZip from 'jszip';
 import { InventoryItem, LocationNode, WorkshopState } from '../types/inventory';
 import { INITIAL_STATE } from '../data/seed';
 
-const STORAGE_KEY = 'myworkshop_state_v1';
+const STORAGE_KEY = 'myworkshop_state_v2';
 
 export function loadState(): WorkshopState {
   try {
