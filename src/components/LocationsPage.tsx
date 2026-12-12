@@ -1,0 +1,401 @@
+import { useState } from 'react';
+import { Camera, ChevronDown, ChevronRight, FolderPlus, Minus, Package, Plus, Printer, X } from 'lucide-react';
+import { InventoryItem, LocationNode, LocationType } from '../types/inventory';
+import { fileToCompressedDataUrl, getLocationItemsCount, getLocationPath } from '../utils/storage';
+import { QrCodeBox } from './QrCodeBox';
+
+interface LocationsPageProps {
+  locations: LocationNode[];
+  items: InventoryItem[];
+  selectedLocationId: string;
+  onSelectLocation: (id: string) => void;
+  onAddLocation: (loc: Omit<LocationNode, 'id' | 'qrCode'>) => void;
+  onUpdateLocationPhoto: (locId: string, photoUrl: string) => void;
+  onAdjustQty: (itemId: string, delta: number) => void;
+  onOpenItem: (item: InventoryItem) => void;
+  onAddItemHere: (locId: string) => void;
+}
+
+export function LocationsPage({
+  locations,
+  items,
+  selectedLocationId,
+  onSelectLocation,
+  onAddLocation,
+  onUpdateLocationPhoto,
+  onAdjustQty,
+  onOpenItem,
+  onAddItemHere,
+}: LocationsPageProps) {
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({
+    'loc-gar': true,
+    'loc-gar-s01': true,
+    'loc-gar-s01-p02': true,
+    'loc-gar-s01-p02-o01': true,
+  });
+  const [newModalOpen, setNewModalOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newType, setNewType] = useState<LocationType>('box');
+  const [newParent, setNewParent] = useState(selectedLocationId);
+
+  const selectedLoc = locations.find((l) => l.id === selectedLocationId) ?? locations[0];
+  const childLocations = locations.filter((l) => l.parentId === selectedLoc.id);
+  const directItems = items.filter((i) => i.locationId === selectedLoc.id);
+  const { totalQty } = getLocationItemsCount(selectedLoc.id, locations, items);
+  const capacityPct = selectedLoc.capacityLimit
+    ? Math.min(100, Math.round((totalQty / selectedLoc.capacityLimit) * 100))
+    : null;
+  const breadcrumbs = getLocationPath(selectedLoc.id, locations);
+
+  const toggleExpand = (id: string) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const url = await fileToCompressedDataUrl(file);
+    onUpdateLocationPhoto(selectedLoc.id, url);
+  };
+
+  const renderTree = (parentId: string | null, depth = 0) => {
+    const nodes = locations.filter((l) => l.parentId === parentId);
+    return nodes.map((node) => {
+      const hasChildren = locations.some((l) => l.parentId === node.id);
+      const isOpen = expanded[node.id] ?? false;
+      const isSelected = node.id === selectedLoc.id;
+      const stats = getLocationItemsCount(node.id, locations, items);
+
+      return (
+        <div key={node.id}>
+          <div
+            style={{ paddingLeft: `${8 + depth * 14}px` }}
+            className={`flex items-center justify-between pr-2 py-1.5 rounded-lg text-xs cursor-pointer transition-colors ${
+              isSelected
+                ? 'bg-[#eef2ff] text-[#3525cd] font-semibold'
+                : 'text-[#464555] hover:bg-[#f3f4f6]'
+            }`}
+            onClick={() => onSelectLocation(node.id)}
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              {hasChildren ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleExpand(node.id);
+                  }}
+                  className="p-0.5 hover:bg-black/5 rounded cursor-pointer"
+                >
+                  {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                </button>
+              ) : (
+                <span className="w-4 inline-block" />
+              )}
+              <span className="truncate">{node.name}</span>
+            </div>
+            <span className="text-[11px] text-[#6b7280] tabular-nums ml-2">{stats.itemsCount}</span>
+          </div>
+          {hasChildren && isOpen && <div>{renderTree(node.id, depth + 1)}</div>}
+        </div>
+      );
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4f46e5]">
+            Каталог пространств · Матрёшка
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight text-[#141b2b]">Места хранения</h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setNewParent(selectedLoc.id);
+            setNewModalOpen(true);
+          }}
+          className="h-9 px-3.5 rounded-lg border border-[#e5e7eb] bg-white hover:bg-[#f9fafb] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <FolderPlus className="w-4 h-4 text-[#4f46e5]" />
+          <span>Новое место</span>
+        </button>
+      </div>
+
+      {/* Мобильный переключатель пространств (как в myworkshop_mobile_3) */}
+      <div className="flex lg:hidden gap-2 overflow-x-auto pb-1">
+        {locations
+          .filter((l) => l.parentId === null)
+          .map((sp) => {
+            const active = breadcrumbs[0]?.id === sp.id;
+            return (
+              <button
+                key={sp.id}
+                type="button"
+                onClick={() => onSelectLocation(sp.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-medium border whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-[#4f46e5] text-white border-[#4f46e5]'
+                    : 'bg-white text-[#464555] border-[#e5e7eb]'
+                }`}
+              >
+                {sp.name}
+              </button>
+            );
+          })}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Левое дерево локаций (на мобилке ниже деталей, чтобы сразу видеть содержимое) */}
+        <aside className="order-2 lg:order-1 lg:col-span-4 p-3.5 rounded-xl bg-white border border-[#e5e7eb] space-y-2">
+          <div className="flex items-center justify-between px-2 pb-1 border-b border-[#e5e7eb]">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
+              Иерархия локаций
+            </span>
+            <span className="text-[11px] text-[#6b7280]">{locations.length} узлов</span>
+          </div>
+          <div className="space-y-0.5 max-h-[540px] overflow-y-auto">{renderTree(null)}</div>
+        </aside>
+
+        {/* Правая панель выбранного контейнера / ячейки */}
+        <div className="order-1 lg:order-2 lg:col-span-8 space-y-4">
+          <div className="p-4 rounded-xl bg-white border border-[#e5e7eb] space-y-3">
+            <div className="flex flex-wrap items-center gap-1 text-xs text-[#6b7280]">
+              {breadcrumbs.map((b, idx) => (
+                <span key={b.id} className="inline-flex items-center gap-1">
+                  {idx > 0 && <span>›</span>}
+                  <button
+                    type="button"
+                    onClick={() => onSelectLocation(b.id)}
+                    className={`hover:text-[#4f46e5] cursor-pointer ${
+                      b.id === selectedLoc.id ? 'text-[#141b2b] font-semibold' : ''
+                    }`}
+                  >
+                    {b.name}
+                  </button>
+                </span>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-semibold text-[#141b2b]">{selectedLoc.name}</h2>
+                {selectedLoc.description && (
+                  <p className="text-xs text-[#6b7280] mt-0.5">{selectedLoc.description}</p>
+                )}
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-[#f1f3ff] text-[#3525cd] text-xs font-mono">
+                {selectedLoc.qrCode}
+              </span>
+            </div>
+
+            {/* Фото места хранения + QR + Заполненность */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
+              <div className="sm:col-span-5 p-3 rounded-xl bg-[#f9f9ff] border border-[#e5e7eb] flex items-center gap-3">
+                <QrCodeBox value={selectedLoc.qrCode} size={68} />
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-[#141b2b]">QR-этикетка</div>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="h-7 px-2.5 rounded-md bg-[#4f46e5] text-white text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Printer className="w-3 h-3" /> Печать QR
+                  </button>
+                </div>
+              </div>
+
+              <div className="sm:col-span-7 p-3 rounded-xl bg-[#f9f9ff] border border-[#e5e7eb] flex flex-col justify-between gap-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-[#6b7280] font-medium">Заполненность</span>
+                  <span className="font-semibold text-[#141b2b] tabular-nums">
+                    {totalQty} ед.{capacityPct !== null ? ` · ${capacityPct}% объёма` : ''}
+                  </span>
+                </div>
+                {capacityPct !== null && (
+                  <div className="h-2 rounded-full bg-[#e1e8fd] overflow-hidden">
+                    <div className="h-full bg-[#4f46e5] rounded-full" style={{ width: `${capacityPct}%` }} />
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  {selectedLoc.photoUrl ? (
+                    <img
+                      src={selectedLoc.photoUrl}
+                      alt={selectedLoc.name}
+                      className="h-12 w-24 rounded-lg object-cover border border-[#e5e7eb]"
+                    />
+                  ) : (
+                    <span className="text-[11px] text-[#6b7280]">Фото зоны не прикреплено</span>
+                  )}
+                  <label className="h-7 px-2.5 rounded-md border border-[#e5e7eb] bg-white hover:bg-[#f3f4f6] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer">
+                    <Camera className="w-3 h-3 text-[#4f46e5]" />
+                    <span>{selectedLoc.photoUrl ? 'Заменить фото' : 'Фото места'}</span>
+                    <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Витрина вложенных контейнеров (Матрёшка) */}
+          {childLocations.length > 0 && (
+            <div className="p-4 rounded-xl bg-white border border-[#e5e7eb] space-y-3">
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#6b7280]">
+                Вложенные контейнеры ({childLocations.length})
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                {childLocations.map((child) => {
+                  const st = getLocationItemsCount(child.id, locations, items);
+                  return (
+                    <button
+                      key={child.id}
+                      type="button"
+                      onClick={() => onSelectLocation(child.id)}
+                      className="p-3 rounded-xl bg-[#f9f9ff] border border-[#e5e7eb] hover:border-[#4f46e5] text-left transition-colors cursor-pointer space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-semibold text-[#141b2b] truncate">{child.name}</span>
+                        <Package className="w-4 h-4 text-[#4f46e5] shrink-0" />
+                      </div>
+                      <div className="text-xs text-[#6b7280] tabular-nums">
+                        {st.itemsCount} поз. · {st.totalQty} ед.
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Содержимое выбранного места */}
+          <div className="p-4 rounded-xl bg-white border border-[#e5e7eb] space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-semibold text-[#141b2b]">
+                Предметы в этом месте ({directItems.length})
+              </div>
+              <button
+                type="button"
+                onClick={() => onAddItemHere(selectedLoc.id)}
+                className="h-8 px-3 rounded-lg bg-[#4f46e5] text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Положить сюда
+              </button>
+            </div>
+
+            {directItems.length === 0 ? (
+              <div className="p-6 rounded-lg bg-[#f9f9ff] text-xs text-[#6b7280] text-center">
+                Непосредственно в этом узле предметов нет — они могут быть во вложенных контейнерах выше.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#e5e7eb]">
+                {directItems.map((item) => (
+                  <div
+                    key={item.id}
+                    onClick={() => onOpenItem(item)}
+                    className="py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-[#f9fafb] px-2 rounded-lg"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <img src={item.photos[0]} alt="" className="w-9 h-9 rounded-md border border-[#e5e7eb] object-cover" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium text-[#141b2b] truncate">{item.name}</div>
+                        <div className="text-[11px] font-mono text-[#6b7280]">{item.sku}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs font-semibold tabular-nums">
+                        {item.qty} {item.unit}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAdjustQty(item.id, -1);
+                        }}
+                        className="w-7 h-7 rounded border border-[#e5e7eb] flex items-center justify-center cursor-pointer"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAdjustQty(item.id, 1);
+                        }}
+                        className="w-7 h-7 rounded border border-[#e5e7eb] flex items-center justify-center cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Модалка создания нового места */}
+      {newModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setNewModalOpen(false)}>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white border border-[#e5e7eb] p-5 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">Новое место хранения</h3>
+              <button type="button" onClick={() => setNewModalOpen(false)} className="cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Название (например, Коробка 04)"
+              className="w-full h-9 px-3 rounded-lg border border-[#e5e7eb] text-sm"
+            />
+            <select
+              value={newType}
+              onChange={(e) => setNewType(e.target.value as LocationType)}
+              className="w-full h-9 px-2.5 rounded-lg border border-[#e5e7eb] text-sm bg-white"
+            >
+              <option value="box">Коробка / Ящик</option>
+              <option value="cell">Ячейка</option>
+              <option value="shelf">Полка</option>
+              <option value="rack">Стеллаж</option>
+              <option value="organizer">Органайзер</option>
+              <option value="space">Пространство</option>
+            </select>
+            <select
+              value={newParent}
+              onChange={(e) => setNewParent(e.target.value)}
+              className="w-full h-9 px-2.5 rounded-lg border border-[#e5e7eb] text-sm bg-white"
+            >
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  Внутри: {l.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={!newName.trim()}
+              onClick={() => {
+                onAddLocation({
+                  name: newName.trim(),
+                  type: newType,
+                  parentId: newParent || null,
+                  capacityLimit: 50,
+                });
+                setNewName('');
+                setNewModalOpen(false);
+              }}
+              className="w-full h-9 rounded-lg bg-[#4f46e5] disabled:opacity-50 text-white text-xs font-medium cursor-pointer"
+            >
+              Создать
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

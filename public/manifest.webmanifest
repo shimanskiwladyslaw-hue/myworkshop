@@ -1,0 +1,15 @@
+{
+  "name": "MyWorkshop — Инвентарь",
+  "short_name": "MyWorkshop",
+  "start_url": "/myworkshop/",
+  "display": "standalone",
+  "background_color": "#f9f9ff",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'><rect width='128' height='128' rx='28' fill='%234f46e5'/><text x='64' y='78' font-family='Inter,sans-serif' font-size='48' font-weight='700' fill='white' text-anchor='middle'>MW</text></svg>",
+      "sizes": "128x128",
+      "type": "image/svg+xml"
+    }
+  ]
+}

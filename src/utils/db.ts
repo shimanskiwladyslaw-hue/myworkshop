@@ -1,0 +1,190 @@
+import { supabase } from '../lib/supabase';
+import {
+  InventoryItem,
+  LocationNode,
+  OperationLog,
+  ShoppingEntry,
+  WorkshopState,
+} from '../types/inventory';
+import { makeSvgThumb } from './thumbnails';
+
+function fallbackThumbForItem(category: string, name: string): string {
+  if (category.includes('Крепёж')) return makeSvgThumb('#eef2ff', '#4f46e5', name.slice(0, 10), 'bolt');
+  if (category.includes('Авто')) return makeSvgThumb('#fefce8', '#ca8a04', name.slice(0, 10), 'filter');
+  if (category.includes('Сад')) return makeSvgThumb('#eff6ff', '#2563eb', name.slice(0, 10), 'pipe');
+  if (category.includes('Расходники')) return makeSvgThumb('#fff7ed', '#ea580c', name.slice(0, 10), 'bits');
+  return makeSvgThumb('#ecfeff', '#0891b2', name.slice(0, 10), 'drill');
+}
+
+export async function fetchWorkshopStateFromSupabase(): Promise<Partial<WorkshopState> | null> {
+  if (!supabase) return null;
+
+  const [locRes, itemRes, opRes, shopRes] = await Promise.all([
+    supabase.from('locations').select('*').order('created_at', { ascending: true }),
+    supabase.from('items').select('*').order('updated_at', { ascending: false }),
+    supabase.from('operations').select('*').order('timestamp', { ascending: false }).limit(100),
+    supabase.from('shopping_list').select('*').order('created_at', { ascending: false }),
+  ]);
+
+  if (locRes.error || itemRes.error || opRes.error || shopRes.error) {
+    throw new Error(
+      locRes.error?.message ||
+        itemRes.error?.message ||
+        opRes.error?.message ||
+        shopRes.error?.message ||
+        'Ошибка чтения из Supabase'
+    );
+  }
+
+  const locations: LocationNode[] = (locRes.data ?? []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    type: r.type,
+    parentId: r.parent_id,
+    qrCode: r.qr_code,
+    capacityLimit: r.capacity_limit ?? undefined,
+    photoUrl: r.photo_url ?? undefined,
+    description: r.description ?? undefined,
+  }));
+
+  const items: InventoryItem[] = (itemRes.data ?? []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    sku: r.sku,
+    category: r.category,
+    subcategory: r.subcategory,
+    brand: r.brand,
+    locationId: r.location_id ?? '',
+    qty: r.qty,
+    unit: r.unit,
+    minStock: r.min_stock,
+    tags: r.tags ?? [],
+    specs: r.specs ?? {},
+    photos:
+      Array.isArray(r.photos) && r.photos.length > 0
+        ? r.photos
+        : [fallbackThumbForItem(r.category, r.name)],
+    loan: r.loan ?? undefined,
+    qrCode: r.qr_code,
+    updatedAt: r.updated_at,
+  }));
+
+  const operations: OperationLog[] = (opRes.data ?? []).map((r) => ({
+    id: r.id,
+    type: r.type,
+    itemId: r.item_id ?? '',
+    itemName: r.item_name,
+    delta: r.delta ?? undefined,
+    unit: r.unit ?? undefined,
+    fromLocation: r.from_location ?? undefined,
+    toLocation: r.to_location ?? undefined,
+    person: r.person ?? undefined,
+    user: r.user_name,
+    timestamp: r.timestamp,
+  }));
+
+  const shoppingList: ShoppingEntry[] = (shopRes.data ?? []).map((r) => ({
+    id: r.id,
+    itemId: r.item_id ?? undefined,
+    name: r.name,
+    qtyToBuy: r.qty_to_buy,
+    unit: r.unit,
+    storeTag: r.store_tag,
+    checked: r.checked,
+  }));
+
+  return { locations, items, operations, shoppingList };
+}
+
+export async function uploadPhotoToSupabase(dataUrl: string, prefix: string): Promise<string> {
+  if (!supabase || !dataUrl.startsWith('data:')) return dataUrl;
+  try {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const path = `${prefix}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+    const { error } = await supabase.storage
+      .from('workshop-photos')
+      .upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+    if (error) return dataUrl;
+    const { data } = supabase.storage.from('workshop-photos').getPublicUrl(path);
+    return data.publicUrl || dataUrl;
+  } catch {
+    return dataUrl;
+  }
+}
+
+export async function dbUpsertItem(item: InventoryItem): Promise<void> {
+  if (!supabase) return;
+  await supabase.from('items').upsert({
+    id: item.id,
+    name: item.name,
+    sku: item.sku,
+    category: item.category,
+    subcategory: item.subcategory,
+    brand: item.brand,
+    location_id: item.locationId || null,
+    qty: item.qty,
+    unit: item.unit,
+    min_stock: item.minStock,
+    tags: item.tags,
+    specs: item.specs,
+    photos: item.photos,
+    loan: item.loan ?? null,
+    qr_code: item.qrCode,
+    updated_at: item.updatedAt,
+  });
+}
+
+export async function dbDeleteItem(itemId: string): Promise<void> {
+  if (!supabase) return;
+  await supabase.from('items').delete().eq('id', itemId);
+}
+
+export async function dbInsertOperation(op: OperationLog): Promise<void> {
+  if (!supabase) return;
+  await supabase.from('operations').insert({
+    id: op.id,
+    type: op.type,
+    item_id: op.itemId || null,
+    item_name: op.itemName,
+    delta: op.delta ?? null,
+    unit: op.unit ?? null,
+    from_location: op.fromLocation ?? null,
+    to_location: op.toLocation ?? null,
+    person: op.person ?? null,
+    user_name: op.user,
+    timestamp: op.timestamp,
+  });
+}
+
+export async function dbUpsertLocation(loc: LocationNode): Promise<void> {
+  if (!supabase) return;
+  await supabase.from('locations').upsert({
+    id: loc.id,
+    name: loc.name,
+    type: loc.type,
+    parent_id: loc.parentId,
+    qr_code: loc.qrCode,
+    capacity_limit: loc.capacityLimit ?? null,
+    photo_url: loc.photoUrl ?? null,
+    description: loc.description ?? null,
+  });
+}
+
+export async function dbUpsertShopping(entry: ShoppingEntry): Promise<void> {
+  if (!supabase) return;
+  await supabase.from('shopping_list').upsert({
+    id: entry.id,
+    item_id: entry.itemId ?? null,
+    name: entry.name,
+    qty_to_buy: entry.qtyToBuy,
+    unit: entry.unit,
+    store_tag: entry.storeTag,
+    checked: entry.checked,
+  });
+}
+
+export async function dbDeleteShopping(id: string): Promise<void> {
+  if (!supabase) return;
+  await supabase.from('shopping_list').delete().eq('id', id);
+}
