@@ -223,6 +223,14 @@ export function LocationsPage({
                   highlightedLocationId={selectedLoc.id !== rootSpace.id ? selectedLoc.id : undefined}
                   onSavePlan={onSaveFloorPlan}
                   onSelectLocation={(locId) => onSelectLocation(locId)}
+                  onQuickCreateLocation={(draft) =>
+                    onAddLocation({
+                      name: draft.name,
+                      type: draft.type,
+                      parentId: draft.parentId,
+                      capacityLimit: 50,
+                    })
+                  }
                 />
               </div>
             )}

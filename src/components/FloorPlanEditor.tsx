@@ -12,7 +12,7 @@ import {
   Circle,
 } from 'react-konva';
 import { Camera, ImagePlus, MapPin, Plus, RotateCcw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
-import { FloorPlanData, LocationNode } from '../types/inventory';
+import { FloorPlanData, LocationNode, LocationType } from '../types/inventory';
 import { fileToCompressedDataUrl } from '../utils/storage';
 
 interface FloorPlanEditorProps {
@@ -21,6 +21,7 @@ interface FloorPlanEditorProps {
   highlightedLocationId?: string;
   onSavePlan: (spaceId: string, plan: FloorPlanData) => void;
   onSelectLocation: (locId: string) => void;
+  onQuickCreateLocation?: (draft: { name: string; type: LocationType; parentId: string }) => LocationNode;
 }
 
 const VIRTUAL_W = 800;
@@ -39,6 +40,7 @@ export function FloorPlanEditor({
   highlightedLocationId,
   onSavePlan,
   onSelectLocation,
+  onQuickCreateLocation,
 }: FloorPlanEditorProps) {
   const plan: FloorPlanData = space.floorPlan ?? { rooms: [], markers: [] };
   const containerRef = useRef<HTMLDivElement>(null);
@@ -50,6 +52,8 @@ export function FloorPlanEditor({
   const [stagePos, setStagePos] = useState({ x: 0, y: 0 });
   const [selected, setSelected] = useState<{ kind: 'room' | 'marker'; id: string } | null>(null);
   const [newRoomName, setNewRoomName] = useState('');
+  const [newObjName, setNewObjName] = useState('');
+  const [newObjType, setNewObjType] = useState<LocationType>('rack');
   const [selectedLocToPlace, setSelectedLocToPlace] = useState(childLocations[0]?.id ?? '');
   const [bgImg, setBgImg] = useState<HTMLImageElement | null>(null);
 
@@ -130,6 +134,38 @@ export function FloorPlanEditor({
     setSelected({ kind: 'marker', id: locId });
   };
 
+  const quickCreateAndPlace = () => {
+    if (!onQuickCreateLocation) return;
+    const typeLabels: Partial<Record<LocationType, string>> = {
+      rack: 'Стеллаж',
+      wardrobe: 'Шкаф',
+      workbench: 'Верстак',
+      shelf: 'Полка',
+      box: 'Коробка',
+      organizer: 'Органайзер',
+      cell: 'Ячейка',
+    };
+    const fallbackName = `${typeLabels[newObjType] ?? 'Место'} ${childLocations.length + 1}`;
+    const created = onQuickCreateLocation({
+      name: newObjName.trim() || fallbackName,
+      type: newObjType,
+      parentId: space.id,
+    });
+    commitPlan({
+      ...plan,
+      markers: [
+        ...plan.markers,
+        {
+          locationId: created.id,
+          x: xToPct(snap(200 + ((plan.markers.length * 40) % 400))),
+          y: yToPct(snap(160 + ((plan.markers.length * 40) % 200))),
+        },
+      ],
+    });
+    setNewObjName('');
+    setSelected({ kind: 'marker', id: created.id });
+  };
+
   const deleteSelected = () => {
     if (!selected) return;
     if (selected.kind === 'room') {
@@ -163,14 +199,15 @@ export function FloorPlanEditor({
 
   return (
     <div className="space-y-3">
-      {/* Панель управления */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1.5 flex-1 min-w-[190px]">
+      {/* Панель управления (удобна на мобилке и ПК) */}
+      <div className="space-y-2">
+        {/* 1. Добавить комнату / зону */}
+        <div className="flex items-center gap-1.5">
           <input
             value={newRoomName}
             onChange={(e) => setNewRoomName(e.target.value)}
             placeholder="Комната / зона (напр. Спальня)"
-            className="flex-1 h-8 px-2.5 rounded-lg border border-[#e5e7eb] text-xs bg-white"
+            className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-[#e5e7eb] text-xs bg-white"
           />
           <button
             type="button"
@@ -181,29 +218,63 @@ export function FloorPlanEditor({
           </button>
         </div>
 
+        {/* 2. Создать стеллаж / шкаф / коробку прямо на схему */}
+        {onQuickCreateLocation && (
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 p-2 rounded-xl bg-[#f1f3ff] border border-[#c7c4d8]">
+            <select
+              value={newObjType}
+              onChange={(e) => setNewObjType(e.target.value as LocationType)}
+              className="h-8 px-2 rounded-lg border border-[#e5e7eb] text-xs bg-white shrink-0"
+            >
+              <option value="rack">Стеллаж</option>
+              <option value="wardrobe">Шкаф</option>
+              <option value="workbench">Верстак</option>
+              <option value="shelf">Полка</option>
+              <option value="box">Коробка</option>
+              <option value="organizer">Органайзер</option>
+              <option value="cell">Ячейка</option>
+            </select>
+            <input
+              value={newObjName}
+              onChange={(e) => setNewObjName(e.target.value)}
+              placeholder="Название (напр. Стеллаж 1)"
+              className="flex-1 min-w-[120px] h-8 px-2.5 rounded-lg border border-[#e5e7eb] text-xs bg-white"
+            />
+            <button
+              type="button"
+              onClick={quickCreateAndPlace}
+              className="h-8 px-2.5 rounded-lg bg-[#4f46e5] text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              <MapPin className="w-3.5 h-3.5" /> + На схему
+            </button>
+          </div>
+        )}
+
+        {/* 3. Или вынести на схему уже существующее место */}
         {childLocations.length > 0 && (
           <div className="flex items-center gap-1.5">
             <select
               value={selectedLocToPlace || childLocations[0]?.id || ''}
               onChange={(e) => setSelectedLocToPlace(e.target.value)}
-              className="h-8 px-2 rounded-lg border border-[#e5e7eb] text-xs bg-white max-w-[150px]"
+              className="flex-1 min-w-0 h-8 px-2 rounded-lg border border-[#e5e7eb] text-xs bg-white"
             >
               {childLocations.map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.name}
+                  Существующее: {l.name}
                 </option>
               ))}
             </select>
             <button
               type="button"
               onClick={addMarker}
-              className="h-8 px-2.5 rounded-lg bg-[#4f46e5] text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
+              className="h-8 px-2.5 rounded-lg border border-[#4f46e5] text-[#3525cd] bg-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
               <MapPin className="w-3.5 h-3.5" /> На план
             </button>
           </div>
         )}
 
+        {/* 4. Фото чертежа */}
         <div className="flex items-center gap-1.5">
           <label className="h-8 px-2 rounded-lg border border-[#4f46e5] bg-[#eef2ff] text-[#3525cd] text-xs font-medium inline-flex items-center gap-1 cursor-pointer">
             <Camera className="w-3.5 h-3.5" />
