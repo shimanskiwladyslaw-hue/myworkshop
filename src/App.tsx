@@ -74,7 +74,7 @@ export function App() {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedSubcategory, setSelectedSubcategory] = useState('');
-  const [selectedLocationId, setSelectedLocationId] = useState('loc-gar-c05');
+  const [selectedLocationId, setSelectedLocationId] = useState('loc-gar');
   const [drawerItemId, setDrawerItemId] = useState<string | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addDefaultLoc, setAddDefaultLoc] = useState<string | undefined>(undefined);
