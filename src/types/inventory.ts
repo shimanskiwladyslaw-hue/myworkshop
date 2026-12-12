@@ -69,6 +69,28 @@ export interface CategoryGroup {
   subcategories: string[];
 }
 
+export interface UserProfile {
+  id: string;
+  email: string;
+  fullName: string;
+}
+
+export interface Address {
+  id: string;
+  name: string;
+  streetNote?: string;
+  inviteCode: string;
+  ownerId: string;
+}
+
+export interface AddressMember {
+  addressId: string;
+  userId: string;
+  role: 'owner' | 'member';
+  fullName: string;
+  email: string;
+}
+
 export interface WorkshopState {
   locations: LocationNode[];
   items: InventoryItem[];

@@ -1,5 +1,8 @@
+import { User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import {
+  Address,
+  AddressMember,
   InventoryItem,
   LocationNode,
   OperationLog,
@@ -16,14 +19,109 @@ function fallbackThumbForItem(category: string, name: string): string {
   return makeSvgThumb('#ecfeff', '#0891b2', name.slice(0, 10), 'drill');
 }
 
-export async function fetchWorkshopStateFromSupabase(): Promise<Partial<WorkshopState> | null> {
-  if (!supabase) return null;
+export async function ensureUserProfile(user: User): Promise<string> {
+  if (!supabase) return user.email ?? 'Пользователь';
+  const fullName =
+    (user.user_metadata?.full_name as string | undefined) ||
+    user.email?.split('@')[0] ||
+    'Пользователь';
+  await supabase.from('profiles').upsert({
+    id: user.id,
+    email: user.email ?? '',
+    full_name: fullName,
+  });
+  return fullName;
+}
+
+export async function fetchUserAddresses(): Promise<Address[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('addresses')
+    .select('*')
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    streetNote: r.street_note ?? undefined,
+    inviteCode: r.invite_code,
+    ownerId: r.owner_id,
+  }));
+}
+
+export async function fetchAddressMembers(addressId: string): Promise<AddressMember[]> {
+  if (!supabase) return [];
+  const { data: memberRows, error } = await supabase
+    .from('address_members')
+    .select('address_id, user_id, role')
+    .eq('address_id', addressId);
+  if (error || !memberRows?.length) return [];
+
+  const userIds = memberRows.map((m) => m.user_id);
+  const { data: profiles } = await supabase
+    .from('profiles')
+    .select('id, full_name, email')
+    .in('id', userIds);
+
+  const profMap = new Map((profiles ?? []).map((p) => [p.id, p]));
+  return memberRows.map((m) => {
+    const p = profMap.get(m.user_id);
+    return {
+      addressId: m.address_id,
+      userId: m.user_id,
+      role: m.role as 'owner' | 'member',
+      fullName: p?.full_name ?? 'Участник',
+      email: p?.email ?? '',
+    };
+  });
+}
+
+export async function createAddressWithSpaces(name: string, streetNote?: string): Promise<string> {
+  if (!supabase) throw new Error('Supabase не настроен');
+  const { data, error } = await supabase.rpc('create_address_with_spaces', {
+    p_name: name,
+    p_street_note: streetNote || null,
+  });
+  if (error) throw new Error(error.message);
+  return String(data);
+}
+
+export async function joinAddressByCode(code: string): Promise<string> {
+  if (!supabase) throw new Error('Supabase не настроен');
+  const { data, error } = await supabase.rpc('join_address_by_code', {
+    p_code: code,
+  });
+  if (error) throw new Error(error.message);
+  return String(data);
+}
+
+export async function fetchWorkshopStateFromSupabase(
+  addressId: string
+): Promise<Partial<WorkshopState> | null> {
+  if (!supabase || !addressId) return null;
 
   const [locRes, itemRes, opRes, shopRes] = await Promise.all([
-    supabase.from('locations').select('*').order('created_at', { ascending: true }),
-    supabase.from('items').select('*').order('updated_at', { ascending: false }),
-    supabase.from('operations').select('*').order('timestamp', { ascending: false }).limit(100),
-    supabase.from('shopping_list').select('*').order('created_at', { ascending: false }),
+    supabase
+      .from('locations')
+      .select('*')
+      .eq('address_id', addressId)
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('items')
+      .select('*')
+      .eq('address_id', addressId)
+      .order('updated_at', { ascending: false }),
+    supabase
+      .from('operations')
+      .select('*')
+      .eq('address_id', addressId)
+      .order('timestamp', { ascending: false })
+      .limit(100),
+    supabase
+      .from('shopping_list')
+      .select('*')
+      .eq('address_id', addressId)
+      .order('created_at', { ascending: false }),
   ]);
 
   if (locRes.error || itemRes.error || opRes.error || shopRes.error) {
@@ -113,10 +211,11 @@ export async function uploadPhotoToSupabase(dataUrl: string, prefix: string): Pr
   }
 }
 
-export async function dbUpsertItem(item: InventoryItem): Promise<void> {
-  if (!supabase) return;
+export async function dbUpsertItem(item: InventoryItem, addressId?: string): Promise<void> {
+  if (!supabase || !addressId) return;
   await supabase.from('items').upsert({
     id: item.id,
+    address_id: addressId,
     name: item.name,
     sku: item.sku,
     category: item.category,
@@ -140,10 +239,16 @@ export async function dbDeleteItem(itemId: string): Promise<void> {
   await supabase.from('items').delete().eq('id', itemId);
 }
 
-export async function dbInsertOperation(op: OperationLog): Promise<void> {
-  if (!supabase) return;
+export async function dbInsertOperation(
+  op: OperationLog,
+  addressId?: string,
+  userId?: string
+): Promise<void> {
+  if (!supabase || !addressId) return;
   await supabase.from('operations').insert({
     id: op.id,
+    address_id: addressId,
+    user_id: userId ?? null,
     type: op.type,
     item_id: op.itemId || null,
     item_name: op.itemName,
@@ -157,10 +262,11 @@ export async function dbInsertOperation(op: OperationLog): Promise<void> {
   });
 }
 
-export async function dbUpsertLocation(loc: LocationNode): Promise<void> {
-  if (!supabase) return;
+export async function dbUpsertLocation(loc: LocationNode, addressId?: string): Promise<void> {
+  if (!supabase || !addressId) return;
   await supabase.from('locations').upsert({
     id: loc.id,
+    address_id: addressId,
     name: loc.name,
     type: loc.type,
     parent_id: loc.parentId,
@@ -171,10 +277,11 @@ export async function dbUpsertLocation(loc: LocationNode): Promise<void> {
   });
 }
 
-export async function dbUpsertShopping(entry: ShoppingEntry): Promise<void> {
-  if (!supabase) return;
+export async function dbUpsertShopping(entry: ShoppingEntry, addressId?: string): Promise<void> {
+  if (!supabase || !addressId) return;
   await supabase.from('shopping_list').upsert({
     id: entry.id,
+    address_id: addressId,
     item_id: entry.itemId ?? null,
     name: entry.name,
     qty_to_buy: entry.qtyToBuy,

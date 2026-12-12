@@ -1,28 +1,43 @@
 import { useEffect, useState } from 'react';
+import { Session } from '@supabase/supabase-js';
 import {
   Boxes,
+  ChevronDown,
   History,
-  Home,
   LayoutDashboard,
+  LogOut,
+  MapPin,
   MoreHorizontal,
   QrCode,
   ShoppingCart,
   Users,
   Warehouse,
-  Trees,
 } from 'lucide-react';
 import { INITIAL_STATE } from './data/seed';
-import { isSupabaseConfigured } from './lib/supabase';
-import { InventoryItem, LocationNode, OperationLog, ShoppingEntry, WorkshopState } from './types/inventory';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import {
+  Address,
+  AddressMember,
+  InventoryItem,
+  LocationNode,
+  OperationLog,
+  ShoppingEntry,
+  WorkshopState,
+} from './types/inventory';
 import { formatLocationPath, loadState, saveState } from './utils/storage';
 import {
+  createAddressWithSpaces,
   dbDeleteItem,
   dbDeleteShopping,
   dbInsertOperation,
   dbUpsertItem,
   dbUpsertLocation,
   dbUpsertShopping,
+  ensureUserProfile,
+  fetchAddressMembers,
+  fetchUserAddresses,
   fetchWorkshopStateFromSupabase,
+  joinAddressByCode,
   uploadPhotoToSupabase,
 } from './utils/db';
 import { Header } from './components/Header';
@@ -36,11 +51,25 @@ import { ItemDrawer } from './components/ItemDrawer';
 import { AddItemModal } from './components/AddItemModal';
 import { QrScannerModal } from './components/QrScannerModal';
 import { BackupModal } from './components/BackupModal';
+import { AuthScreen } from './components/AuthScreen';
+import { AddressModal } from './components/AddressModal';
 
 type NavTab = 'overview' | 'catalog' | 'locations' | 'shopping' | 'history' | 'qr';
 
 export function App() {
   const [state, setState] = useState<WorkshopState>(() => loadState());
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
+  const [demoMode, setDemoMode] = useState(false);
+  const [pendingJoinCode, setPendingJoinCode] = useState<string>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('join')?.toUpperCase() || '';
+  });
+  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [activeAddressId, setActiveAddressId] = useState<string>('');
+  const [members, setMembers] = useState<AddressMember[]>([]);
+  const [addressModalOpen, setAddressModalOpen] = useState(false);
+
   const [tab, setTab] = useState<NavTab>('catalog');
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
@@ -62,27 +91,96 @@ export function App() {
   }, [state]);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) return;
-    let active = true;
-    fetchWorkshopStateFromSupabase()
-      .then((remote) => {
-        if (!active || !remote) return;
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setAuthReady(true);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setAuthReady(true);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  const loadAddressData = async (addrId: string) => {
+    setSyncStatus('loading');
+    try {
+      const [remote, addrMembers] = await Promise.all([
+        fetchWorkshopStateFromSupabase(addrId),
+        fetchAddressMembers(addrId),
+      ]);
+      setMembers(addrMembers);
+      if (remote) {
         setState((prev) => ({
           ...prev,
-          locations: remote.locations?.length ? remote.locations : prev.locations,
-          items: remote.items?.length ? remote.items : prev.items,
-          operations: remote.operations?.length ? remote.operations : prev.operations,
-          shoppingList: remote.shoppingList ?? prev.shoppingList,
+          locations: remote.locations ?? [],
+          items: remote.items ?? [],
+          operations: remote.operations ?? [],
+          shoppingList: remote.shoppingList ?? [],
         }));
-        setSyncStatus('cloud');
-      })
-      .catch(() => {
+        if (remote.locations?.length) {
+          setSelectedLocationId(remote.locations[0].id);
+        }
+      }
+      setSyncStatus('cloud');
+    } catch {
+      setSyncStatus('local');
+    }
+  };
+
+  useEffect(() => {
+    if (!session?.user || demoMode) return;
+    let active = true;
+
+    (async () => {
+      try {
+        const displayName = await ensureUserProfile(session.user);
+        if (!active) return;
+        setState((prev) => ({ ...prev, currentUser: displayName }));
+
+        if (pendingJoinCode) {
+          try {
+            const joinedId = await joinAddressByCode(pendingJoinCode);
+            setPendingJoinCode('');
+            window.history.replaceState({}, '', window.location.pathname);
+            const list = await fetchUserAddresses();
+            if (!active) return;
+            setAddresses(list);
+            setActiveAddressId(joinedId);
+            notify('Вы подключились к семейному адресу!');
+            return;
+          } catch {
+            // Fall through to normal address load
+          }
+        }
+
+        let list = await fetchUserAddresses();
+        if (list.length === 0) {
+          const createdId = await createAddressWithSpaces('Основной адрес', 'Дом и гараж');
+          list = await fetchUserAddresses();
+          if (!active) return;
+          setAddresses(list);
+          setActiveAddressId(createdId);
+        } else {
+          if (!active) return;
+          setAddresses(list);
+          setActiveAddressId((cur) => (cur && list.some((a) => a.id === cur) ? cur : list[0].id));
+        }
+      } catch {
         if (active) setSyncStatus('local');
-      });
+      }
+    })();
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [session?.user?.id, demoMode]);
+
+  useEffect(() => {
+    if (!activeAddressId || demoMode || !session) return;
+    void loadAddressData(activeAddressId);
+  }, [activeAddressId, demoMode, session]);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -127,8 +225,8 @@ export function App() {
         user: prev.currentUser,
         timestamp: new Date().toISOString(),
       };
-      void dbUpsertItem(updatedItem);
-      void dbInsertOperation(newOp);
+      void dbUpsertItem(updatedItem, activeAddressId);
+      void dbInsertOperation(newOp, activeAddressId, session?.user.id);
 
       return {
         ...prev,
@@ -161,8 +259,8 @@ export function App() {
       user: state.currentUser,
       timestamp: new Date().toISOString(),
     };
-    void dbUpsertItem(newItem);
-    void dbInsertOperation(newOp);
+    void dbUpsertItem(newItem, activeAddressId);
+    void dbInsertOperation(newOp, activeAddressId, session?.user.id);
     setState((prev) => ({
       ...prev,
       items: [newItem, ...prev.items],
@@ -190,8 +288,8 @@ export function App() {
         user: prev.currentUser,
         timestamp: new Date().toISOString(),
       };
-      void dbUpsertItem(updatedItem);
-      void dbInsertOperation(newOp);
+      void dbUpsertItem(updatedItem, activeAddressId);
+      void dbInsertOperation(newOp, activeAddressId, session?.user.id);
       return {
         ...prev,
         items: prev.items.map((i) => (i.id === itemId ? updatedItem : i)),
@@ -225,8 +323,8 @@ export function App() {
         user: prev.currentUser,
         timestamp: new Date().toISOString(),
       };
-      void dbUpsertItem(updatedItem);
-      void dbInsertOperation(newOp);
+      void dbUpsertItem(updatedItem, activeAddressId);
+      void dbInsertOperation(newOp, activeAddressId, session?.user.id);
       return {
         ...prev,
         items: prev.items.map((i) => (i.id === itemId ? updatedItem : i)),
@@ -256,8 +354,8 @@ export function App() {
         user: prev.currentUser,
         timestamp: new Date().toISOString(),
       };
-      void dbUpsertItem(updatedItem);
-      void dbInsertOperation(newOp);
+      void dbUpsertItem(updatedItem, activeAddressId);
+      void dbInsertOperation(newOp, activeAddressId, session?.user.id);
       return {
         ...prev,
         items: prev.items.map((i) => (i.id === itemId ? updatedItem : i)),
@@ -273,7 +371,7 @@ export function App() {
       const target = prev.items.find((i) => i.id === itemId);
       if (!target) return prev;
       const updatedItem = { ...target, photos: [...target.photos, publicUrl] };
-      void dbUpsertItem(updatedItem);
+      void dbUpsertItem(updatedItem, activeAddressId);
       return {
         ...prev,
         items: prev.items.map((i) => (i.id === itemId ? updatedItem : i)),
@@ -295,7 +393,7 @@ export function App() {
     const id = `loc-${Date.now()}`;
     const qrCode = `LOC-${Date.now().toString().slice(-6)}`;
     const newLoc: LocationNode = { ...draft, id, qrCode };
-    void dbUpsertLocation(newLoc);
+    void dbUpsertLocation(newLoc, activeAddressId);
     setState((prev) => ({
       ...prev,
       locations: [...prev.locations, newLoc],
@@ -310,7 +408,7 @@ export function App() {
       const target = prev.locations.find((l) => l.id === locId);
       if (!target) return prev;
       const updated = { ...target, photoUrl: publicUrl };
-      void dbUpsertLocation(updated);
+      void dbUpsertLocation(updated, activeAddressId);
       return {
         ...prev,
         locations: prev.locations.map((l) => (l.id === locId ? updated : l)),
@@ -332,7 +430,7 @@ export function App() {
         storeTag: '7745.by',
         checked: false,
       };
-      void dbUpsertShopping(entry);
+      void dbUpsertShopping(entry, activeAddressId);
       return {
         ...prev,
         shoppingList: [entry, ...prev.shoppingList],
@@ -355,7 +453,7 @@ export function App() {
           nextItems = nextItems.map((it) => {
             if (it.id !== entry.itemId) return it;
             const updated = { ...it, qty: it.qty + entry.qtyToBuy, updatedAt: new Date().toISOString() };
-            void dbUpsertItem(updated);
+            void dbUpsertItem(updated, activeAddressId);
             return updated;
           });
           const itemObj = nextItems.find((i) => i.id === entry.itemId);
@@ -371,7 +469,7 @@ export function App() {
               user: prev.currentUser,
               timestamp: new Date().toISOString(),
             };
-            void dbInsertOperation(newOp);
+            void dbInsertOperation(newOp, activeAddressId, session?.user.id);
             nextOps.unshift(newOp);
           }
         }
@@ -398,6 +496,20 @@ export function App() {
     { id: 'qr', label: 'QR-коды', icon: QrCode },
   ];
 
+  const activeAddress = addresses.find((a) => a.id === activeAddressId) ?? null;
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#f9f9ff] flex items-center justify-center text-sm text-[#464555]">
+        Загрузка MyWorkshop...
+      </div>
+    );
+  }
+
+  if (isSupabaseConfigured && !demoMode && !session) {
+    return <AuthScreen pendingJoinCode={pendingJoinCode} onDemoMode={() => setDemoMode(true)} />;
+  }
+
   return (
     <div className="min-h-screen flex bg-[#f9f9ff] text-[#141b2b]">
       {/* Desktop Sidebar */}
@@ -412,6 +524,25 @@ export function App() {
               </span>
             </div>
             <div className="text-xs text-[#464555] mt-0.5">Personal inventory system</div>
+
+            {/* Переключатель Адреса */}
+            {!demoMode && isSupabaseConfigured && (
+              <button
+                type="button"
+                onClick={() => setAddressModalOpen(true)}
+                className="mt-3 w-full px-2.5 py-2 rounded-xl bg-white border border-[#c7c4d8] hover:border-[#4f46e5] flex items-center justify-between gap-2 text-left cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wider text-[#6b7280] font-semibold">
+                    Адрес
+                  </div>
+                  <div className="text-xs font-semibold text-[#141b2b] truncate">
+                    {activeAddress?.name || 'Выбрать адрес'}
+                  </div>
+                </div>
+                <ChevronDown className="w-4 h-4 text-[#6b7280] shrink-0" />
+              </button>
+            )}
           </div>
 
           <nav className="space-y-1">
@@ -448,15 +579,11 @@ export function App() {
 
           <div className="space-y-1">
             <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
-              Быстрые места
+              Места в адресе
             </div>
-            {[
-              { id: 'loc-gar', label: 'Гараж', icon: Warehouse },
-              { id: 'loc-dom', label: 'Дом', icon: Home },
-              { id: 'loc-ter', label: 'Территория', icon: Trees },
-            ].map((sp) => {
-              const Icon = sp.icon;
-              return (
+            {state.locations
+              .filter((l) => l.parentId === null)
+              .map((sp) => (
                 <button
                   key={sp.id}
                   type="button"
@@ -466,17 +593,34 @@ export function App() {
                   }}
                   className="w-full h-8 px-2.5 rounded-lg text-xs font-medium text-[#464555] hover:bg-[#e1e8fd] hover:text-[#141b2b] flex items-center gap-2.5 cursor-pointer"
                 >
-                  <Icon className="w-4 h-4" />
-                  <span>{sp.label}</span>
+                  <MapPin className="w-4 h-4" />
+                  <span className="truncate">{sp.name}</span>
                 </button>
-              );
-            })}
+              ))}
           </div>
         </div>
 
-        <div className="px-4 py-3 border-t border-[#c7c4d8] flex items-center gap-2 text-xs text-[#464555]">
-          <Users className="w-4 h-4" />
-          <span>Семья · Алексей и Мария</span>
+        <div className="px-4 py-3 border-t border-[#c7c4d8] flex items-center justify-between gap-2 text-xs text-[#464555]">
+          <button
+            type="button"
+            onClick={() => !demoMode && setAddressModalOpen(true)}
+            className="flex items-center gap-2 min-w-0 hover:text-[#141b2b] cursor-pointer"
+          >
+            <Users className="w-4 h-4 shrink-0" />
+            <span className="truncate">
+              {state.currentUser} {members.length > 1 ? `· Семья (${members.length})` : ''}
+            </span>
+          </button>
+          {session && (
+            <button
+              type="button"
+              title="Выйти"
+              onClick={() => void supabase?.auth.signOut()}
+              className="p-1 rounded hover:bg-[#e1e8fd] text-[#6b7280] hover:text-[#be123c] cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </aside>
 
@@ -549,7 +693,7 @@ export function App() {
                     e.id === id ? { ...e, checked: !e.checked } : e
                   );
                   const updated = next.find((e) => e.id === id);
-                  if (updated) void dbUpsertShopping(updated);
+                  if (updated) void dbUpsertShopping(updated, activeAddressId);
                   return { ...prev, shoppingList: next };
                 })
               }
@@ -569,7 +713,7 @@ export function App() {
                   storeTag,
                   checked: false,
                 };
-                void dbUpsertShopping(entry);
+                void dbUpsertShopping(entry, activeAddressId);
                 setState((prev) => ({
                   ...prev,
                   shoppingList: [entry, ...prev.shoppingList],
@@ -690,6 +834,21 @@ export function App() {
             >
               <QrCode className="w-4 h-4 text-[#4f46e5]" /> Печать QR-этикеток
             </button>
+            {!demoMode && isSupabaseConfigured && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMoreOpen(false);
+                  setAddressModalOpen(true);
+                }}
+                className="w-full p-3 rounded-xl bg-[#eef2ff] flex items-center justify-between text-sm font-medium text-[#3525cd]"
+              >
+                <span className="flex items-center gap-2.5">
+                  <MapPin className="w-4 h-4" /> Адреса и семья
+                </span>
+                <span className="text-xs truncate max-w-[140px]">{activeAddress?.name}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -700,6 +859,18 @@ export function App() {
             >
               <Users className="w-4 h-4 text-[#4f46e5]" /> Резервная копия (ZIP)
             </button>
+            {session && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMoreOpen(false);
+                  void supabase?.auth.signOut();
+                }}
+                className="w-full p-3 rounded-xl bg-[#fff1f2] flex items-center gap-2.5 text-sm font-medium text-[#be123c]"
+              >
+                <LogOut className="w-4 h-4" /> Выйти ({state.currentUser})
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -752,6 +923,34 @@ export function App() {
           setState(INITIAL_STATE);
           notify('Сброшено к демо-данным');
         }}
+      />
+
+      <AddressModal
+        open={addressModalOpen}
+        addresses={addresses}
+        activeAddress={activeAddress}
+        members={members}
+        onClose={() => setAddressModalOpen(false)}
+        onSelectAddress={(id) => setActiveAddressId(id)}
+        onCreateAddress={async (name, note) => {
+          const newId = await createAddressWithSpaces(name, note);
+          const list = await fetchUserAddresses();
+          setAddresses(list);
+          setActiveAddressId(newId);
+          notify(`Создан адрес: ${name}`);
+        }}
+        onJoinByCode={async (code) => {
+          try {
+            const joinedId = await joinAddressByCode(code);
+            const list = await fetchUserAddresses();
+            setAddresses(list);
+            setActiveAddressId(joinedId);
+            notify('Вы подключились к адресу семьи!');
+          } catch (err) {
+            notify(err instanceof Error ? err.message : 'Код не найден');
+          }
+        }}
+        onNotify={notify}
       />
 
       {toast && (

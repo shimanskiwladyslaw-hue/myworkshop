@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MyWorkshop</string>
+    <string name="title_activity_main">MyWorkshop</string>
+    <string name="package_name">ru.myworkshop.app</string>
+    <string name="custom_url_scheme">ru.myworkshop.app</string>
+</resources>
