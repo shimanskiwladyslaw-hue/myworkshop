@@ -18,6 +18,7 @@ export interface PlanRoom {
   y: number;
   w: number;
   h: number;
+  rotation?: number;
 }
 
 export interface PlanMarker {
