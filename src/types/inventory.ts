@@ -1,4 +1,36 @@
-export type LocationType = 'space' | 'rack' | 'shelf' | 'organizer' | 'box' | 'cell' | 'wall';
+export type LocationType =
+  | 'space'
+  | 'room'
+  | 'wardrobe'
+  | 'workbench'
+  | 'attic'
+  | 'rack'
+  | 'shelf'
+  | 'organizer'
+  | 'box'
+  | 'cell'
+  | 'wall';
+
+export interface PlanRoom {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface PlanMarker {
+  locationId: string;
+  x: number;
+  y: number;
+}
+
+export interface FloorPlanData {
+  backgroundUrl?: string;
+  rooms: PlanRoom[];
+  markers: PlanMarker[];
+}
 
 export interface LocationNode {
   id: string;
@@ -9,6 +41,7 @@ export interface LocationNode {
   capacityLimit?: number;
   photoUrl?: string;
   description?: string;
+  floorPlan?: FloorPlanData;
 }
 
 export interface ItemLoan {

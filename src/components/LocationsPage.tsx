@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Camera, ChevronDown, ChevronRight, Download, FolderPlus, Minus, Package, Plus, Printer, X } from 'lucide-react';
-import { InventoryItem, LocationNode, LocationType } from '../types/inventory';
-import { fileToCompressedDataUrl, formatLocationPath, getLocationItemsCount, getLocationPath } from '../utils/storage';
+import { Camera, ChevronDown, ChevronRight, Download, FolderPlus, Map as MapIcon, Minus, Package, Plus, Printer, X } from 'lucide-react';
+import { FloorPlanData, InventoryItem, LocationNode, LocationType } from '../types/inventory';
+import { fileToCompressedDataUrl, formatLocationPath, getDescendantIds, getLocationItemsCount, getLocationPath } from '../utils/storage';
 import { downloadQrLabelPng, QrCodeBox } from './QrCodeBox';
+import { FloorPlanEditor } from './FloorPlanEditor';
 
 interface LocationsPageProps {
   locations: LocationNode[];
@@ -11,6 +12,7 @@ interface LocationsPageProps {
   onSelectLocation: (id: string) => void;
   onAddLocation: (loc: Omit<LocationNode, 'id' | 'qrCode'>) => LocationNode;
   onUpdateLocationPhoto: (locId: string, photoUrl: string) => void;
+  onSaveFloorPlan: (spaceId: string, plan: FloorPlanData) => void;
   onAdjustQty: (itemId: string, delta: number) => void;
   onOpenItem: (item: InventoryItem) => void;
   onAddItemHere: (locId: string) => void;
@@ -23,6 +25,7 @@ export function LocationsPage({
   onSelectLocation,
   onAddLocation,
   onUpdateLocationPhoto,
+  onSaveFloorPlan,
   onAdjustQty,
   onOpenItem,
   onAddItemHere,
@@ -35,9 +38,11 @@ export function LocationsPage({
   });
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [newName, setNewName] = useState('');
-  const [newType, setNewType] = useState<LocationType>('box');
+  const [newType, setNewType] = useState<LocationType>('room');
+  const [newDesc, setNewDesc] = useState('');
   const [newParent, setNewParent] = useState(selectedLocationId);
   const [createdQrLoc, setCreatedQrLoc] = useState<LocationNode | null>(null);
+  const [panelTab, setPanelTab] = useState<'details' | 'plan'>('details');
 
   const selectedLoc = locations.find((l) => l.id === selectedLocationId) ?? locations[0];
   const childLocations = locations.filter((l) => l.parentId === selectedLoc.id);
@@ -47,6 +52,9 @@ export function LocationsPage({
     ? Math.min(100, Math.round((totalQty / selectedLoc.capacityLimit) * 100))
     : null;
   const breadcrumbs = getLocationPath(selectedLoc.id, locations);
+  const rootSpace = breadcrumbs[0] ?? selectedLoc;
+  const spaceChildIds = new Set(getDescendantIds(rootSpace.id, locations));
+  const spaceChildren = locations.filter((l) => spaceChildIds.has(l.id) && l.id !== rootSpace.id);
 
   const toggleExpand = (id: string) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
 
@@ -185,10 +193,39 @@ export function LocationsPage({
                   <p className="text-xs text-[#6b7280] mt-0.5">{selectedLoc.description}</p>
                 )}
               </div>
-              <span className="px-2.5 py-1 rounded-lg bg-[#f1f3ff] text-[#3525cd] text-xs font-mono">
-                {selectedLoc.qrCode}
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPanelTab(panelTab === 'plan' ? 'details' : 'plan')}
+                  className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 border cursor-pointer ${
+                    panelTab === 'plan'
+                      ? 'bg-[#4f46e5] text-white border-[#4f46e5]'
+                      : 'bg-white text-[#3525cd] border-[#c7c4d8] hover:border-[#4f46e5]'
+                  }`}
+                >
+                  <MapIcon className="w-3.5 h-3.5" />
+                  <span>{panelTab === 'plan' ? 'К содержимому' : 'Схема помещения'}</span>
+                </button>
+                <span className="px-2.5 py-1 rounded-lg bg-[#f1f3ff] text-[#3525cd] text-xs font-mono">
+                  {selectedLoc.qrCode}
+                </span>
+              </div>
             </div>
+
+            {panelTab === 'plan' && (
+              <div className="pt-2 border-t border-[#e5e7eb]">
+                <div className="text-xs text-[#6b7280] mb-2">
+                  План пространства: <b className="text-[#141b2b]">{rootSpace.name}</b>
+                </div>
+                <FloorPlanEditor
+                  space={rootSpace}
+                  childLocations={spaceChildren}
+                  highlightedLocationId={selectedLoc.id !== rootSpace.id ? selectedLoc.id : undefined}
+                  onSavePlan={onSaveFloorPlan}
+                  onSelectLocation={(locId) => onSelectLocation(locId)}
+                />
+              </div>
+            )}
 
             {/* Фото места хранения + QR + Заполненность */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
@@ -380,13 +417,23 @@ export function LocationsPage({
               onChange={(e) => setNewType(e.target.value as LocationType)}
               className="w-full h-9 px-2.5 rounded-lg border border-[#e5e7eb] text-sm bg-white"
             >
+              <option value="room">Комната / Зона (Спальня, Кладовая...)</option>
+              <option value="wardrobe">Шкаф</option>
+              <option value="workbench">Верстак / Стол</option>
+              <option value="attic">Антресоль / Чердак</option>
+              <option value="rack">Стеллаж</option>
+              <option value="shelf">Полка</option>
+              <option value="organizer">Органайзер</option>
               <option value="box">Коробка / Ящик</option>
               <option value="cell">Ячейка</option>
-              <option value="shelf">Полка</option>
-              <option value="rack">Стеллаж</option>
-              <option value="organizer">Органайзер</option>
-              <option value="space">Пространство</option>
+              <option value="space">Пространство (Дом, Гараж...)</option>
             </select>
+            <input
+              value={newDesc}
+              onChange={(e) => setNewDesc(e.target.value)}
+              placeholder="Расположение / ориентир (напр. 2-й этаж, у окна)"
+              className="w-full h-9 px-3 rounded-lg border border-[#e5e7eb] text-xs"
+            />
             <select
               value={newParent}
               onChange={(e) => setNewParent(e.target.value)}
@@ -394,7 +441,7 @@ export function LocationsPage({
             >
               {locations.map((l) => (
                 <option key={l.id} value={l.id}>
-                  Внутри: {l.name}
+                  Внутри: {formatLocationPath(l.id, locations)}
                 </option>
               ))}
             </select>
@@ -406,9 +453,11 @@ export function LocationsPage({
                   name: newName.trim(),
                   type: newType,
                   parentId: newParent || null,
+                  description: newDesc.trim() || undefined,
                   capacityLimit: 50,
                 });
                 setNewName('');
+                setNewDesc('');
                 setNewModalOpen(false);
                 setCreatedQrLoc(created);
               }}

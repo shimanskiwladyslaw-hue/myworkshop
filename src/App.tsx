@@ -18,6 +18,7 @@ import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
   Address,
   AddressMember,
+  FloorPlanData,
   InventoryItem,
   LocationNode,
   OperationLog,
@@ -418,6 +419,19 @@ export function App() {
     notify('Фото зоны обновлено');
   };
 
+  const handleSaveFloorPlan = (spaceId: string, plan: FloorPlanData) => {
+    setState((prev) => {
+      const target = prev.locations.find((l) => l.id === spaceId);
+      if (!target) return prev;
+      const updated = { ...target, floorPlan: plan };
+      void dbUpsertLocation(updated, activeAddressId);
+      return {
+        ...prev,
+        locations: prev.locations.map((l) => (l.id === spaceId ? updated : l)),
+      };
+    });
+  };
+
   const handleAddToShopping = (item: InventoryItem) => {
     setState((prev) => {
       if (prev.shoppingList.some((s) => s.itemId === item.id)) return prev;
@@ -676,6 +690,7 @@ export function App() {
               onSelectLocation={setSelectedLocationId}
               onAddLocation={handleAddLocation}
               onUpdateLocationPhoto={handleUpdateLocationPhoto}
+              onSaveFloorPlan={handleSaveFloorPlan}
               onAdjustQty={handleAdjustQty}
               onOpenItem={(item) => setDrawerItemId(item.id)}
               onAddItemHere={(locId) => {

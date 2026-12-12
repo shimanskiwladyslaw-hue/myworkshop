@@ -143,6 +143,7 @@ export async function fetchWorkshopStateFromSupabase(
     capacityLimit: r.capacity_limit ?? undefined,
     photoUrl: r.photo_url ?? undefined,
     description: r.description ?? undefined,
+    floorPlan: r.floor_plan ?? undefined,
   }));
 
   const items: InventoryItem[] = (itemRes.data ?? []).map((r) => ({
@@ -274,6 +275,7 @@ export async function dbUpsertLocation(loc: LocationNode, addressId?: string): P
     capacity_limit: loc.capacityLimit ?? null,
     photo_url: loc.photoUrl ?? null,
     description: loc.description ?? null,
+    ...(loc.floorPlan ? { floor_plan: loc.floorPlan } : {}),
   });
 }
 
