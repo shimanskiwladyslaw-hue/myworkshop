@@ -212,9 +212,14 @@ export async function uploadPhotoToSupabase(dataUrl: string, prefix: string): Pr
   }
 }
 
-export async function dbUpsertItem(item: InventoryItem, addressId?: string): Promise<void> {
-  if (!supabase || !addressId) return;
-  await supabase.from('items').upsert({
+export async function dbUpsertItem(
+  item: InventoryItem,
+  addressId?: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase || !addressId) {
+    return { ok: false, error: 'Не выбран адрес или нет подключения к Supabase' };
+  }
+  const { error } = await supabase.from('items').upsert({
     id: item.id,
     address_id: addressId,
     name: item.name,
@@ -233,6 +238,8 @@ export async function dbUpsertItem(item: InventoryItem, addressId?: string): Pro
     qr_code: item.qrCode,
     updated_at: item.updatedAt,
   });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
 }
 
 export async function dbDeleteItem(itemId: string): Promise<void> {

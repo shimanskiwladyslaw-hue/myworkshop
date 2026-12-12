@@ -179,8 +179,37 @@ export function App() {
   }, [session?.user?.id, demoMode]);
 
   useEffect(() => {
-    if (!activeAddressId || demoMode || !session) return;
+    const sb = supabase;
+    if (!activeAddressId || demoMode || !session || !sb) return;
     void loadAddressData(activeAddressId);
+
+    const channel = sb
+      .channel(`addr-${activeAddressId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'items', filter: `address_id=eq.${activeAddressId}` },
+        () => void loadAddressData(activeAddressId)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'locations', filter: `address_id=eq.${activeAddressId}` },
+        () => void loadAddressData(activeAddressId)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'operations', filter: `address_id=eq.${activeAddressId}` },
+        () => void loadAddressData(activeAddressId)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'shopping_list', filter: `address_id=eq.${activeAddressId}` },
+        () => void loadAddressData(activeAddressId)
+      )
+      .subscribe();
+
+    return () => {
+      void sb.removeChannel(channel);
+    };
   }, [activeAddressId, demoMode, session]);
 
   const notify = (msg: string) => {
@@ -239,6 +268,7 @@ export function App() {
 
   const handleCreateItem = async (draft: Omit<InventoryItem, 'id' | 'updatedAt' | 'qrCode'>) => {
     const id = `item-${Date.now()}`;
+    const uniq = Math.random().toString(36).slice(2, 6).toUpperCase();
     const uploadedPhotos = await Promise.all(
       draft.photos.map((p) => (p.startsWith('data:image/jpeg') || p.startsWith('data:image/png') ? uploadPhotoToSupabase(p, `items/${id}`) : Promise.resolve(p)))
     );
@@ -246,7 +276,7 @@ export function App() {
       ...draft,
       photos: uploadedPhotos,
       id,
-      qrCode: `ITM-${draft.sku.toUpperCase()}`,
+      qrCode: `ITM-${draft.sku.toUpperCase()}-${uniq}`,
       updatedAt: new Date().toISOString(),
     };
     const newOp: OperationLog = {
@@ -260,14 +290,22 @@ export function App() {
       user: state.currentUser,
       timestamp: new Date().toISOString(),
     };
-    void dbUpsertItem(newItem, activeAddressId);
-    void dbInsertOperation(newOp, activeAddressId, session?.user.id);
     setState((prev) => ({
       ...prev,
       items: [newItem, ...prev.items],
       operations: [newOp, ...prev.operations],
     }));
-    notify(`Добавлено: ${newItem.name}`);
+    if (!demoMode && isSupabaseConfigured) {
+      const res = await dbUpsertItem(newItem, activeAddressId);
+      if (!res.ok) {
+        notify(`Ошибка Supabase: ${res.error}`);
+        return;
+      }
+      void dbInsertOperation(newOp, activeAddressId, session?.user.id);
+      notify(`Сохранено в Supabase: ${newItem.name}`);
+    } else {
+      notify(`Добавлено локально: ${newItem.name}`);
+    }
   };
 
   const handleMoveItem = (itemId: string, newLocationId: string) => {
@@ -533,10 +571,15 @@ export function App() {
           <div>
             <div className="flex items-center justify-between">
               <span className="text-base font-semibold text-[#141b2b]">MyWorkshop</span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#e1e8fd] text-[10px] font-semibold text-[#464555]">
+              <button
+                type="button"
+                title="Нажмите, чтобы обновить данные из Supabase"
+                onClick={() => activeAddressId && void loadAddressData(activeAddressId)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#e1e8fd] hover:bg-[#c3c0ff]/40 text-[10px] font-semibold text-[#464555] cursor-pointer"
+              >
                 <span className={`w-1.5 h-1.5 rounded-full ${syncStatus === 'cloud' ? 'bg-[#10b981]' : 'bg-[#3525cd]'}`} />
-                {syncStatus === 'cloud' ? 'Supabase' : syncStatus === 'loading' ? 'Синхронизация...' : 'Локально'}
-              </span>
+                {syncStatus === 'cloud' ? 'Supabase ↻' : syncStatus === 'loading' ? 'Синхронизация...' : 'Локально'}
+              </button>
             </div>
             <div className="text-xs text-[#464555] mt-0.5">Personal inventory system</div>
 
