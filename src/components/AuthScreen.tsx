@@ -32,10 +32,14 @@ export function AuthScreen({ pendingJoinCode, onDemoMode }: AuthScreenProps) {
         if (err) throw err;
       } else {
         const name = fullName.trim() || email.split('@')[0];
+        const redirectUrl = window.location.href.startsWith('https://')
+          ? `${window.location.origin}${window.location.pathname}`
+          : 'https://shimanskiwladyslaw-hue.github.io/myworkshop/';
         const { data, error: err } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
+            emailRedirectTo: redirectUrl,
             data: { full_name: name },
           },
         });
