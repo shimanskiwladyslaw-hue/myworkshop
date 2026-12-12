@@ -1,34 +1,118 @@
-import { useState } from 'react';
-import { Camera, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Camera, Search, Sparkles, X } from 'lucide-react';
 import { CATEGORY_TREE } from '../data/seed';
+import { DictionaryEntry, ITEM_DICTIONARY } from '../data/dictionary';
 import { InventoryItem, LocationNode } from '../types/inventory';
-import { fileToCompressedDataUrl, formatLocationPath } from '../utils/storage';
+import { lookupProductBarcode } from '../utils/barcodeLookup';
+import { fileToCompressedDataUrl, formatLocationPath, getRootSpace } from '../utils/storage';
 import { makeSvgThumb } from '../utils/thumbnails';
 
 interface AddItemModalProps {
   open: boolean;
   locations: LocationNode[];
+  existingItems?: InventoryItem[];
   defaultLocationId?: string;
   onClose: () => void;
   onCreate: (item: Omit<InventoryItem, 'id' | 'updatedAt' | 'qrCode'>) => void;
 }
 
-export function AddItemModal({ open, locations, defaultLocationId, onClose, onCreate }: AddItemModalProps) {
+export function AddItemModal({
+  open,
+  locations,
+  existingItems = [],
+  defaultLocationId,
+  onClose,
+  onCreate,
+}: AddItemModalProps) {
   const [name, setName] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [barcode, setBarcode] = useState('');
+  const [barcodeLoading, setBarcodeLoading] = useState(false);
+  const [barcodeMsg, setBarcodeMsg] = useState('');
   const [sku, setSku] = useState('');
   const [category, setCategory] = useState(CATEGORY_TREE[0].name);
   const [subcategory, setSubcategory] = useState(CATEGORY_TREE[0].subcategories[0]);
-  const [brand, setBrand] = useState('Makita');
+  const [brand, setBrand] = useState('');
   const [locationId, setLocationId] = useState(defaultLocationId || locations[0]?.id || '');
   const [qty, setQty] = useState(1);
   const [unit, setUnit] = useState('шт');
   const [minStock, setMinStock] = useState(1);
-  const [tagsRaw, setTagsRaw] = useState('#инструмент');
+  const [tagsRaw, setTagsRaw] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
+
+  const rootSpace = useMemo(
+    () => getRootSpace(locationId || locations[0]?.id || '', locations),
+    [locationId, locations]
+  );
+
+  const suggestions = useMemo(() => {
+    const q = name.trim().toLowerCase();
+    const userEntries: DictionaryEntry[] = existingItems.map((it) => ({
+      name: it.name,
+      category: it.category,
+      subcategory: it.subcategory,
+      unit: it.unit,
+      tags: it.tags,
+      spaces: [getRootSpace(it.locationId, locations)],
+    }));
+
+    const seen = new Set<string>();
+    const combined = [...userEntries, ...ITEM_DICTIONARY].filter((e) => {
+      const k = e.name.toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+
+    const filtered = q
+      ? combined.filter(
+          (e) =>
+            e.name.toLowerCase().includes(q) ||
+            e.category.toLowerCase().includes(q) ||
+            e.tags.join(' ').toLowerCase().includes(q)
+        )
+      : combined;
+
+    return filtered
+      .sort((a, b) => {
+        const aMatch = a.spaces.includes(rootSpace) ? 0 : 1;
+        const bMatch = b.spaces.includes(rootSpace) ? 0 : 1;
+        return aMatch - bMatch;
+      })
+      .slice(0, 7);
+  }, [name, existingItems, locations, rootSpace]);
 
   if (!open) return null;
 
   const activeGroup = CATEGORY_TREE.find((c) => c.name === category) ?? CATEGORY_TREE[0];
+
+  const applySuggestion = (entry: DictionaryEntry) => {
+    setName(entry.name);
+    setCategory(entry.category);
+    setSubcategory(entry.subcategory);
+    setUnit(entry.unit);
+    setTagsRaw(entry.tags.join(' '));
+    setShowSuggestions(false);
+  };
+
+  const handleBarcodeSearch = async () => {
+    if (!barcode.trim()) return;
+    setBarcodeLoading(true);
+    setBarcodeMsg('');
+    try {
+      const result = await lookupProductBarcode(barcode);
+      if (result) {
+        setName(result.name);
+        if (result.brand) setBrand(result.brand);
+        setSku(barcode.trim());
+        setBarcodeMsg(`Найдено в ${result.source}`);
+      } else {
+        setBarcodeMsg('Не найдено в открытых базах — введите название вручную.');
+      }
+    } finally {
+      setBarcodeLoading(false);
+    }
+  };
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -79,15 +163,74 @@ export function AddItemModal({ open, locations, defaultLocationId, onClose, onCr
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="sm:col-span-2">
-            <label className="text-xs font-medium text-[#464555]">Название *</label>
+          {/* Поиск по штрих-коду EAN-13 (Open Products Facts / Open Food Facts) */}
+          <div className="sm:col-span-2 p-2.5 rounded-xl bg-[#f9f9ff] border border-[#e5e7eb] space-y-1.5">
+            <div className="text-[11px] font-medium text-[#464555]">
+              Быстрое заполнение по штрих-коду (Open Products / Food Facts)
+            </div>
+            <div className="flex gap-2">
+              <input
+                value={barcode}
+                onChange={(e) => setBarcode(e.target.value)}
+                placeholder="Введите штрих-код EAN-13 (напр. 3017620422003)"
+                className="flex-1 h-8 px-2.5 rounded-lg bg-white border border-[#e5e7eb] text-xs font-mono"
+              />
+              <button
+                type="button"
+                disabled={barcodeLoading || !barcode.trim()}
+                onClick={() => void handleBarcodeSearch()}
+                className="h-8 px-3 rounded-lg bg-[#4f46e5] disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>{barcodeLoading ? '...' : 'Найти'}</span>
+              </button>
+            </div>
+            {barcodeMsg && <div className="text-[11px] text-[#3525cd]">{barcodeMsg}</div>}
+          </div>
+
+          <div className="sm:col-span-2 relative">
+            <label className="text-xs font-medium text-[#464555] flex items-center justify-between">
+              <span>Название *</span>
+              <span className="text-[10px] text-[#4f46e5] inline-flex items-center gap-1">
+                <Sparkles className="w-3 h-3" /> Подсказки: {rootSpace}
+              </span>
+            </label>
             <input
               required
               value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Например, Перфоратор Makita HR2470"
+              onFocus={() => setShowSuggestions(true)}
+              onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+              onChange={(e) => {
+                setName(e.target.value);
+                setShowSuggestions(true);
+              }}
+              placeholder={
+                rootSpace === 'Дом'
+                  ? 'Начните ввод: тарелка, кружка, лампочка...'
+                  : rootSpace === 'Территория'
+                  ? 'Начните ввод: лопата, шланг, триммер...'
+                  : 'Начните ввод: дрель, ключ гаечный, болт М8...'
+              }
               className="mt-1 w-full h-9 px-3 rounded-lg border border-[#e5e7eb] text-sm focus:outline-none focus:border-[#4f46e5]"
             />
+            {showSuggestions && suggestions.length > 0 && (
+              <div className="absolute left-0 right-0 top-[62px] z-30 rounded-xl bg-white border border-[#c7c4d8] shadow-lg overflow-hidden divide-y divide-[#f1f3ff]">
+                {suggestions.map((s) => (
+                  <button
+                    key={s.name}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => applySuggestion(s)}
+                    className="w-full px-3 py-2 text-left hover:bg-[#eef2ff] flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="text-xs font-medium text-[#141b2b] truncate">{s.name}</span>
+                    <span className="text-[10px] text-[#6b7280] shrink-0">
+                      {s.subcategory} · {s.unit}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div>

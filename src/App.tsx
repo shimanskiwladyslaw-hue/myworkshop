@@ -910,6 +910,7 @@ export function App() {
       <AddItemModal
         open={addModalOpen}
         locations={state.locations}
+        existingItems={state.items}
         defaultLocationId={addDefaultLoc}
         onClose={() => setAddModalOpen(false)}
         onCreate={handleCreateItem}
