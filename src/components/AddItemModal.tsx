@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Camera, Search, Sparkles, X } from 'lucide-react';
 import { CATEGORY_TREE } from '../data/seed';
 import { DictionaryEntry, ITEM_DICTIONARY } from '../data/dictionary';
 import { InventoryItem, LocationNode } from '../types/inventory';
 import { lookupProductBarcode } from '../utils/barcodeLookup';
 import { fileToCompressedDataUrl, formatLocationPath, getRootSpace } from '../utils/storage';
-import { makeSvgThumb } from '../utils/thumbnails';
+import { fallbackThumbForItem } from '../utils/thumbnails';
 
 interface AddItemModalProps {
   open: boolean;
@@ -40,6 +40,11 @@ export function AddItemModal({
   const [tagsRaw, setTagsRaw] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
 
+  useEffect(() => {
+    if (!open) return;
+    setLocationId(defaultLocationId || locations[0]?.id || '');
+  }, [open, defaultLocationId, locations]);
+
   const rootSpace = useMemo(
     () => getRootSpace(locationId || locations[0]?.id || '', locations),
     [locationId, locations]
@@ -69,6 +74,7 @@ export function AddItemModal({
           (e) =>
             e.name.toLowerCase().includes(q) ||
             e.category.toLowerCase().includes(q) ||
+            e.subcategory.toLowerCase().includes(q) ||
             e.tags.join(' ').toLowerCase().includes(q)
         )
       : combined;
@@ -140,11 +146,20 @@ export function AddItemModal({
       minStock: Math.max(0, minStock),
       tags,
       specs: { Категория: subcategory },
-      photos: photos.length > 0 ? photos : [makeSvgThumb('#eef2ff', '#4f46e5', name.slice(0, 10), 'drill')],
+      photos: photos.length > 0 ? photos : [fallbackThumbForItem(category, name.trim())],
     });
     setName('');
+    setBarcode('');
+    setBarcodeMsg('');
     setSku('');
+    setBrand('');
+    setQty(1);
+    setUnit('шт');
+    setMinStock(1);
+    setTagsRaw('');
     setPhotos([]);
+    setCategory(CATEGORY_TREE[0].name);
+    setSubcategory(CATEGORY_TREE[0].subcategories[0]);
     onClose();
   };
 

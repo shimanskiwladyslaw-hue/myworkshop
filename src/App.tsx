@@ -424,6 +424,24 @@ export function App() {
     notify('Фото прикреплено');
   };
 
+  const handleUpdateItem = (itemId: string, patch: Partial<InventoryItem>) => {
+    setState((prev) => {
+      const target = prev.items.find((i) => i.id === itemId);
+      if (!target) return prev;
+      const updatedItem: InventoryItem = {
+        ...target,
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      };
+      void dbUpsertItem(updatedItem, activeAddressId);
+      return {
+        ...prev,
+        items: prev.items.map((i) => (i.id === itemId ? updatedItem : i)),
+      };
+    });
+    notify('Карточка обновлена');
+  };
+
   const handleDeleteItem = (itemId: string) => {
     void dbDeleteItem(itemId);
     setState((prev) => ({
@@ -708,6 +726,7 @@ export function App() {
               items={state.items}
               locations={state.locations}
               operations={state.operations}
+              syncStatus={syncStatus}
               onSelectCategory={(cat) => handleSelectCategory(cat)}
               onGoToShopping={() => setTab('shopping')}
               onGoToHistory={() => setTab('history')}
@@ -949,6 +968,7 @@ export function App() {
           setTab('locations');
         }}
         onMoveItem={handleMoveItem}
+        onUpdateItem={handleUpdateItem}
         onLoanItem={handleLoanItem}
         onReturnLoan={handleReturnLoan}
         onAddPhoto={handleAddPhoto}

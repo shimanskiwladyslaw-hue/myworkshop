@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Camera, HandHelping, MapPin, RotateCcw, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Camera, HandHelping, MapPin, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
+import { CATEGORY_TREE } from '../data/seed';
 import { InventoryItem, LocationNode } from '../types/inventory';
 import { fileToCompressedDataUrl, formatLocationPath, isLoanOverdue } from '../utils/storage';
 import { QrCodeBox } from './QrCodeBox';
@@ -10,6 +11,7 @@ interface ItemDrawerProps {
   onClose: () => void;
   onJumpToLocation: (locationId: string) => void;
   onMoveItem: (itemId: string, newLocationId: string) => void;
+  onUpdateItem: (itemId: string, patch: Partial<InventoryItem>) => void;
   onLoanItem: (itemId: string, borrower: string, dueDate: string, note: string) => void;
   onReturnLoan: (itemId: string) => void;
   onAddPhoto: (itemId: string, dataUrl: string) => void;
@@ -22,6 +24,7 @@ export function ItemDrawer({
   onClose,
   onJumpToLocation,
   onMoveItem,
+  onUpdateItem,
   onLoanItem,
   onReturnLoan,
   onAddPhoto,
@@ -39,7 +42,56 @@ export function ItemDrawer({
   const [moving, setMoving] = useState(false);
   const [targetLoc, setTargetLoc] = useState('');
 
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editSku, setEditSku] = useState('');
+  const [editBrand, setEditBrand] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+  const [editSubcategory, setEditSubcategory] = useState('');
+  const [editUnit, setEditUnit] = useState('шт');
+  const [editMinStock, setEditMinStock] = useState(1);
+
+  useEffect(() => {
+    setActivePhotoIdx(0);
+    setMoving(false);
+    setShowLoanForm(false);
+    setEditing(false);
+  }, [item?.id]);
+
   if (!item) return null;
+
+  const startEdit = () => {
+    const catExists = CATEGORY_TREE.some((c) => c.name === item.category);
+    const cat = catExists ? item.category : CATEGORY_TREE[0].name;
+    const grp = CATEGORY_TREE.find((c) => c.name === cat) ?? CATEGORY_TREE[0];
+    const sub = grp.subcategories.includes(item.subcategory) ? item.subcategory : grp.subcategories[0];
+    setEditName(item.name);
+    setEditSku(item.sku);
+    setEditBrand(item.brand);
+    setEditCategory(cat);
+    setEditSubcategory(sub);
+    setEditUnit(item.unit);
+    setEditMinStock(item.minStock);
+    setEditing(true);
+  };
+
+  const saveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editName.trim()) return;
+    onUpdateItem(item.id, {
+      name: editName.trim(),
+      sku: editSku.trim() || item.sku,
+      brand: editBrand.trim() || 'Без бренда',
+      category: editCategory,
+      subcategory: editSubcategory,
+      unit: editUnit.trim() || 'шт',
+      minStock: Math.max(0, editMinStock),
+      specs: { ...item.specs, Категория: editSubcategory },
+    });
+    setEditing(false);
+  };
+
+  const activeEditGroup = CATEGORY_TREE.find((c) => c.name === editCategory) ?? CATEGORY_TREE[0];
 
   const photos = item.photos.length > 0 ? item.photos : [];
   const mainPhoto = photos[activePhotoIdx] ?? photos[0];
@@ -63,15 +115,117 @@ export function ItemDrawer({
             <div>
               <div className="text-[11px] font-mono text-[#6b7280]">{item.sku} · {item.brand}</div>
               <h2 className="text-lg font-semibold text-[#141b2b] leading-snug">{item.name}</h2>
+              <div className="text-xs text-[#4f46e5] mt-0.5">
+                {item.category} / {item.subcategory}
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-[#f3f4f6] text-[#6b7280] cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                title="Редактировать"
+                onClick={() => (editing ? setEditing(false) : startEdit())}
+                className={`p-1.5 rounded-lg cursor-pointer ${
+                  editing ? 'bg-[#eef2ff] text-[#4f46e5]' : 'hover:bg-[#f3f4f6] text-[#6b7280]'
+                }`}
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-lg hover:bg-[#f3f4f6] text-[#6b7280] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
+
+          {editing && (
+            <form onSubmit={saveEdit} className="p-3 rounded-xl bg-[#f9f9ff] border border-[#c7c4d8] space-y-2.5">
+              <div className="text-xs font-semibold text-[#3525cd]">Редактирование карточки</div>
+              <input
+                required
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                placeholder="Название"
+                className="w-full h-8 px-2.5 rounded-lg border border-[#e5e7eb] bg-white text-xs"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  value={editSku}
+                  onChange={(e) => setEditSku(e.target.value)}
+                  placeholder="Артикул"
+                  className="h-8 px-2.5 rounded-lg border border-[#e5e7eb] bg-white text-xs"
+                />
+                <input
+                  value={editBrand}
+                  onChange={(e) => setEditBrand(e.target.value)}
+                  placeholder="Бренд"
+                  className="h-8 px-2.5 rounded-lg border border-[#e5e7eb] bg-white text-xs"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={editCategory}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setEditCategory(next);
+                    const grp = CATEGORY_TREE.find((c) => c.name === next);
+                    if (grp) setEditSubcategory(grp.subcategories[0]);
+                  }}
+                  className="h-8 px-2 rounded-lg border border-[#e5e7eb] bg-white text-xs"
+                >
+                  {CATEGORY_TREE.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={editSubcategory}
+                  onChange={(e) => setEditSubcategory(e.target.value)}
+                  className="h-8 px-2 rounded-lg border border-[#e5e7eb] bg-white text-xs"
+                >
+                  {activeEditGroup.subcategories.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  value={editUnit}
+                  onChange={(e) => setEditUnit(e.target.value)}
+                  placeholder="Ед. изм."
+                  className="h-8 px-2.5 rounded-lg border border-[#e5e7eb] bg-white text-xs"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  value={editMinStock}
+                  onChange={(e) => setEditMinStock(Number(e.target.value))}
+                  placeholder="Мин. остаток"
+                  className="h-8 px-2.5 rounded-lg border border-[#e5e7eb] bg-white text-xs tabular-nums"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditing(false)}
+                  className="h-7 px-3 rounded-lg border border-[#e5e7eb] bg-white text-xs cursor-pointer"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  className="h-7 px-3 rounded-lg bg-[#4f46e5] text-white text-xs font-medium cursor-pointer"
+                >
+                  Сохранить
+                </button>
+              </div>
+            </form>
+          )}
 
           {/* Галерея фото */}
           <div className="space-y-2">

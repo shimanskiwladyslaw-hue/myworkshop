@@ -40,6 +40,10 @@ export function CatalogPage({
 
   const allBrands = useMemo(() => Array.from(new Set(items.map((i) => i.brand))).sort(), [items]);
   const allTags = useMemo(() => Array.from(new Set(items.flatMap((i) => i.tags))).sort(), [items]);
+  const rootSpaces = useMemo(
+    () => Array.from(new Set(locations.filter((l) => l.parentId === null).map((l) => l.name))),
+    [locations]
+  );
   const activeCatGroup = CATEGORY_TREE.find((c) => c.name === selectedCategory);
 
   const filtered = useMemo(() => {
@@ -54,7 +58,7 @@ export function CatalogPage({
       if (selectedBrands.length > 0 && !selectedBrands.includes(item.brand)) return false;
       if (selectedTag && !item.tags.includes(selectedTag)) return false;
       if (q) {
-        const hay = `${item.name} ${item.sku} ${item.brand} ${item.tags.join(' ')} ${formatLocationPath(
+        const hay = `${item.name} ${item.sku} ${item.brand} ${item.category} ${item.subcategory} ${item.tags.join(' ')} ${formatLocationPath(
           item.locationId,
           locations
         )} ${item.loan?.borrower ?? ''}`.toLowerCase();
@@ -127,7 +131,7 @@ export function CatalogPage({
       {/* Пространство */}
       <div className="space-y-1.5">
         <div className="text-xs font-semibold text-[#141b2b]">Пространство</div>
-        {['', 'Гараж', 'Дом', 'Территория'].map((sp) => (
+        {['', ...rootSpaces].map((sp) => (
           <label key={sp || 'all'} className="flex items-center gap-2 text-xs text-[#464555] cursor-pointer py-0.5">
             <input
               type="radio"

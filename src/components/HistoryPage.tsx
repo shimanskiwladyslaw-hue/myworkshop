@@ -49,7 +49,7 @@ export function HistoryPage({ operations }: HistoryPageProps) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
-            Журнал аудита · Локальная база
+            Журнал аудита операций
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-[#141b2b]">История операций и выдачи</h1>
         </div>

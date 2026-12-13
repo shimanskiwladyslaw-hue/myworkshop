@@ -7,6 +7,7 @@ interface OverviewPageProps {
   items: InventoryItem[];
   locations: LocationNode[];
   operations: OperationLog[];
+  syncStatus?: 'loading' | 'cloud' | 'local';
   onSelectCategory: (cat: string) => void;
   onGoToShopping: () => void;
   onGoToHistory: () => void;
@@ -18,6 +19,7 @@ export function OverviewPage({
   items,
   locations,
   operations,
+  syncStatus = 'local',
   onSelectCategory,
   onGoToShopping,
   onGoToHistory,
@@ -27,6 +29,10 @@ export function OverviewPage({
   const loanedItems = items.filter((i) => Boolean(i.loan));
   const overdueCount = loanedItems.filter((i) => i.loan && isLoanOverdue(i.loan.dueDate)).length;
   const lowStockItems = items.filter((i) => i.qty < i.minStock);
+  const rootSpaceNames = locations
+    .filter((l) => l.parentId === null)
+    .map((l) => l.name)
+    .join(', ');
 
   return (
     <div className="space-y-6">
@@ -38,8 +44,12 @@ export function OverviewPage({
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e9edff] text-[#3525cd] text-xs font-medium">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#4f46e5]" />
-          Локальная база синхронизирована
+          <span className={`w-1.5 h-1.5 rounded-full ${syncStatus === 'cloud' ? 'bg-[#10b981]' : 'bg-[#4f46e5]'}`} />
+          {syncStatus === 'cloud'
+            ? 'Синхронизировано с Supabase'
+            : syncStatus === 'loading'
+            ? 'Синхронизация...'
+            : 'Локальная база'}
         </span>
       </div>
 
@@ -48,7 +58,7 @@ export function OverviewPage({
         <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] mb-2.5">
           Быстрый переход в каталог
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           {CATEGORY_TREE.map((cat) => {
             const count = items.filter((i) => i.category === cat.name).length;
             return (
@@ -88,7 +98,7 @@ export function OverviewPage({
             <MapPin className="w-4 h-4 text-[#4f46e5]" />
           </div>
           <div className="text-2xl font-semibold tabular-nums mt-2">{locations.length}</div>
-          <div className="text-xs text-[#6b7280] mt-1">Гараж, Дом, Территория</div>
+          <div className="text-xs text-[#6b7280] mt-1 truncate">{rootSpaceNames || 'Нет пространств'}</div>
         </div>
 
         <div className="p-4 rounded-xl bg-white border border-[#e5e7eb]">

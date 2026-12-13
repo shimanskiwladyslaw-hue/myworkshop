@@ -12,3 +12,15 @@ export function makeSvgThumb(bg: string, accent: string, label: string, glyph: '
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 100"><rect width="112" height="100" rx="12" fill="${bg}"/>${shapes[glyph]}<text x="56" y="92" font-family="Inter,sans-serif" font-size="9" font-weight="600" fill="#464555" text-anchor="middle">${label}</text></svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
+
+export function fallbackThumbForItem(category: string, name: string): string {
+  const short = name.slice(0, 10);
+  if (category.includes('Крепёж')) return makeSvgThumb('#eef2ff', '#4f46e5', short, 'bolt');
+  if (category.includes('Авто')) return makeSvgThumb('#fefce8', '#ca8a04', short, 'filter');
+  if (category.includes('Сад')) return makeSvgThumb('#eff6ff', '#2563eb', short, 'pipe');
+  if (category.includes('Расходники')) return makeSvgThumb('#fff7ed', '#ea580c', short, 'bits');
+  if (category.includes('Электрика')) return makeSvgThumb('#fef9c3', '#d97706', short, 'laser');
+  if (category.includes('Дом')) return makeSvgThumb('#f0fdf4', '#16a34a', short, 'nut');
+  if (category.includes('Ручной')) return makeSvgThumb('#f1f5f9', '#475569', short, 'tape');
+  return makeSvgThumb('#ecfeff', '#0891b2', short, 'drill');
+}

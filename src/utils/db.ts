@@ -9,15 +9,7 @@ import {
   ShoppingEntry,
   WorkshopState,
 } from '../types/inventory';
-import { makeSvgThumb } from './thumbnails';
-
-function fallbackThumbForItem(category: string, name: string): string {
-  if (category.includes('Крепёж')) return makeSvgThumb('#eef2ff', '#4f46e5', name.slice(0, 10), 'bolt');
-  if (category.includes('Авто')) return makeSvgThumb('#fefce8', '#ca8a04', name.slice(0, 10), 'filter');
-  if (category.includes('Сад')) return makeSvgThumb('#eff6ff', '#2563eb', name.slice(0, 10), 'pipe');
-  if (category.includes('Расходники')) return makeSvgThumb('#fff7ed', '#ea580c', name.slice(0, 10), 'bits');
-  return makeSvgThumb('#ecfeff', '#0891b2', name.slice(0, 10), 'drill');
-}
+import { fallbackThumbForItem } from './thumbnails';
 
 export async function ensureUserProfile(user: User): Promise<string> {
   if (!supabase) return user.email ?? 'Пользователь';

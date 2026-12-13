@@ -30,11 +30,12 @@ export function LocationsPage({
   onOpenItem,
   onAddItemHere,
 }: LocationsPageProps) {
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({
-    'loc-gar': true,
-    'loc-gar-s01': true,
-    'loc-gar-s01-p02': true,
-    'loc-gar-s01-p02-o01': true,
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = {};
+    for (const l of locations) {
+      if (l.parentId === null) init[l.id] = true;
+    }
+    return init;
   });
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [newName, setNewName] = useState('');
@@ -45,6 +46,24 @@ export function LocationsPage({
   const [panelTab, setPanelTab] = useState<'details' | 'plan'>('details');
 
   const selectedLoc = locations.find((l) => l.id === selectedLocationId) ?? locations[0];
+  if (!selectedLoc) {
+    return (
+      <div className="p-8 rounded-xl bg-white border border-[#e5e7eb] text-center space-y-3">
+        <div className="text-sm font-medium text-[#141b2b]">Места хранения ещё не созданы</div>
+        <button
+          type="button"
+          onClick={() => {
+            setNewParent('');
+            setNewType('space');
+            setNewModalOpen(true);
+          }}
+          className="h-9 px-4 rounded-lg bg-[#4f46e5] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <FolderPlus className="w-4 h-4" /> Создать первое пространство
+        </button>
+      </div>
+    );
+  }
   const childLocations = locations.filter((l) => l.parentId === selectedLoc.id);
   const directItems = items.filter((i) => i.locationId === selectedLoc.id);
   const { totalQty } = getLocationItemsCount(selectedLoc.id, locations, items);
@@ -434,6 +453,7 @@ export function LocationsPage({
               <option value="organizer">Органайзер</option>
               <option value="box">Коробка / Ящик</option>
               <option value="cell">Ячейка</option>
+              <option value="wall">Стена / Перфопанель</option>
               <option value="space">Пространство (Дом, Гараж...)</option>
             </select>
             <input
