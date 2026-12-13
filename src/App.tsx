@@ -168,8 +168,13 @@ export function App() {
           setAddresses(list);
           setActiveAddressId((cur) => (cur && list.some((a) => a.id === cur) ? cur : list[0].id));
         }
-      } catch {
-        if (active) setSyncStatus('local');
+      } catch (err) {
+        if (active) {
+          setSyncStatus('local');
+          notify(
+            `Ошибка Supabase: ${err instanceof Error ? err.message : 'не удалось загрузить адрес'}`
+          );
+        }
       }
     })();
 
