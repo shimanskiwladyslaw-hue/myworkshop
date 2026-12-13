@@ -71,7 +71,7 @@ export function App() {
   const [members, setMembers] = useState<AddressMember[]>([]);
   const [addressModalOpen, setAddressModalOpen] = useState(false);
 
-  const [tab, setTab] = useState<NavTab>('catalog');
+  const [tab, setTab] = useState<NavTab>('overview');
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedSubcategory, setSelectedSubcategory] = useState('');
@@ -587,47 +587,52 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen flex bg-[#f9f9ff] text-[#141b2b]">
+    <div className="min-h-screen flex bg-[#f8f9fc] text-[#191c1e]">
       {/* Desktop Sidebar */}
-      <aside className="no-print hidden lg:flex w-60 shrink-0 flex-col justify-between bg-[#f1f3ff] border-r border-[#c7c4d8] fixed inset-y-0 left-0 z-40">
+      <aside className="no-print hidden lg:flex w-60 shrink-0 flex-col justify-between bg-white border-r border-[#e1e8fd] fixed inset-y-0 left-0 z-40">
         <div className="p-4 space-y-5 overflow-y-auto">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-base font-semibold text-[#141b2b]">MyWorkshop</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-lg bg-[#3525cd] text-white text-xs font-bold flex items-center justify-center">
+                  MW
+                </span>
+                <span className="text-base font-semibold tracking-tight text-[#191c1e]">MyWorkshop</span>
+              </div>
               <button
                 type="button"
                 title="Нажмите, чтобы обновить данные из Supabase"
                 onClick={() => activeAddressId && void loadAddressData(activeAddressId)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#e1e8fd] hover:bg-[#c3c0ff]/40 text-[10px] font-semibold text-[#464555] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#f2f3f6] hover:bg-[#e2dfff] text-[10px] font-semibold text-[#3525cd] transition-colors cursor-pointer"
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${syncStatus === 'cloud' ? 'bg-[#10b981]' : 'bg-[#3525cd]'}`} />
-                {syncStatus === 'cloud' ? 'Supabase ↻' : syncStatus === 'loading' ? 'Синхронизация...' : 'Локально'}
+                {syncStatus === 'cloud' ? 'Cloud ↻' : syncStatus === 'loading' ? 'Синхр...' : 'Локально'}
               </button>
             </div>
-            <div className="text-xs text-[#464555] mt-0.5">Personal inventory system</div>
+            <div className="text-[11px] text-[#464555] mt-1">Учёт инструментов и хранения</div>
 
             {/* Переключатель Адреса */}
             {!demoMode && isSupabaseConfigured && (
               <button
                 type="button"
                 onClick={() => setAddressModalOpen(true)}
-                className="mt-3 w-full px-2.5 py-2 rounded-xl bg-white border border-[#c7c4d8] hover:border-[#4f46e5] flex items-center justify-between gap-2 text-left cursor-pointer"
+                className="mt-3 w-full px-2.5 py-2 rounded-xl bg-white border border-[#e1e8fd] hover:border-[#4f46e5] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="text-[10px] uppercase tracking-wider text-[#6b7280] font-semibold">
+                  <div className="text-[10px] uppercase tracking-wider text-[#777587] font-semibold">
                     Адрес
                   </div>
                   <div className="text-xs font-semibold text-[#141b2b] truncate">
                     {activeAddress?.name || 'Выбрать адрес'}
                   </div>
                 </div>
-                <ChevronDown className="w-4 h-4 text-[#6b7280] shrink-0" />
+                <ChevronDown className="w-4 h-4 text-[#777587] shrink-0" />
               </button>
             )}
           </div>
 
           <nav className="space-y-1">
-            <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
+            <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#777587]">
               Рабочее пространство
             </div>
             {navItems.map((item) => {
@@ -638,18 +643,22 @@ export function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`w-full h-9 px-2.5 rounded-lg text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
+                  className={`w-full h-9 px-2.5 rounded-lg text-[13px] font-medium flex items-center justify-between transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#e2dfff] text-[#0f0069] font-semibold'
-                      : 'text-[#464555] hover:bg-[#e1e8fd] hover:text-[#141b2b]'
+                      : 'text-[#464555] hover:bg-[#e1e8fd]/70 hover:text-[#141b2b]'
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <Icon className="w-4 h-4" />
+                    <Icon className={`w-4 h-4 ${active ? 'text-[#3525cd]' : 'text-[#585f6c]'}`} />
                     <span>{item.label}</span>
                   </span>
                   {item.badge !== undefined && item.badge > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-white text-[10px] tabular-nums text-[#3525cd]">
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums font-semibold ${
+                        active ? 'bg-white text-[#3525cd]' : 'bg-[#e9edff] text-[#464555]'
+                      }`}
+                    >
                       {item.badge}
                     </span>
                   )}
@@ -659,35 +668,42 @@ export function App() {
           </nav>
 
           <div className="space-y-1">
-            <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
-              Места в адресе
+            <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#777587]">
+              Места
             </div>
             {state.locations
               .filter((l) => l.parentId === null)
-              .map((sp) => (
-                <button
-                  key={sp.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedLocationId(sp.id);
-                    setTab('locations');
-                  }}
-                  className="w-full h-8 px-2.5 rounded-lg text-xs font-medium text-[#464555] hover:bg-[#e1e8fd] hover:text-[#141b2b] flex items-center gap-2.5 cursor-pointer"
-                >
-                  <MapPin className="w-4 h-4" />
-                  <span className="truncate">{sp.name}</span>
-                </button>
-              ))}
+              .map((sp) => {
+                const isLocActive = tab === 'locations' && selectedLocationId === sp.id;
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedLocationId(sp.id);
+                      setTab('locations');
+                    }}
+                    className={`w-full h-8 px-2.5 rounded-lg text-xs font-medium flex items-center gap-2.5 transition-colors cursor-pointer ${
+                      isLocActive
+                        ? 'bg-[#e2dfff] text-[#0f0069] font-semibold'
+                        : 'text-[#464555] hover:bg-[#e1e8fd]/70 hover:text-[#141b2b]'
+                    }`}
+                  >
+                    <MapPin className={`w-3.5 h-3.5 ${isLocActive ? 'text-[#3525cd]' : 'text-[#585f6c]'}`} />
+                    <span className="truncate">{sp.name}</span>
+                  </button>
+                );
+              })}
           </div>
         </div>
 
-        <div className="px-4 py-3 border-t border-[#c7c4d8] flex items-center justify-between gap-2 text-xs text-[#464555]">
+        <div className="px-4 py-3 border-t border-[#e1e8fd] flex items-center justify-between gap-2 text-xs text-[#464555]">
           <button
             type="button"
             onClick={() => !demoMode && setAddressModalOpen(true)}
             className="flex items-center gap-2 min-w-0 hover:text-[#141b2b] cursor-pointer"
           >
-            <Users className="w-4 h-4 shrink-0" />
+            <Users className="w-4 h-4 shrink-0 text-[#585f6c]" />
             <span className="truncate">
               {state.currentUser} {members.length > 1 ? `· Семья (${members.length})` : ''}
             </span>
@@ -697,7 +713,7 @@ export function App() {
               type="button"
               title="Выйти"
               onClick={() => void supabase?.auth.signOut()}
-              className="p-1 rounded hover:bg-[#e1e8fd] text-[#6b7280] hover:text-[#be123c] cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-[#e1e8fd] text-[#585f6c] hover:text-[#ba1a1a] transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
             </button>
@@ -718,6 +734,7 @@ export function App() {
           onOpenBackup={() => setBackupOpen(true)}
           onOpenScanner={() => setScannerOpen(true)}
           items={state.items}
+          userName={state.currentUser}
         />
 
         <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
@@ -732,6 +749,12 @@ export function App() {
               onGoToHistory={() => setTab('history')}
               onOpenItem={(item) => setDrawerItemId(item.id)}
               onReturnLoan={handleReturnLoan}
+              onAddToShopping={handleAddToShopping}
+              onOpenAdd={() => {
+                setAddDefaultLoc(undefined);
+                setAddModalOpen(true);
+              }}
+              onOpenScanner={() => setScannerOpen(true)}
             />
           )}
 
@@ -819,12 +842,13 @@ export function App() {
       </div>
 
       {/* Mobile Bottom Nav */}
-      <nav className="no-print lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#e5e7eb] h-16 px-2 flex items-center justify-around">
+      <nav className="no-print lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#e1e8fd] pb-safe">
+        <div className="h-16 px-2 flex items-center justify-around">
         <button
           type="button"
           onClick={() => setTab('overview')}
           className={`flex flex-col items-center gap-0.5 text-[10px] ${
-            tab === 'overview' ? 'text-[#4f46e5] font-semibold' : 'text-[#6b7280]'
+            tab === 'overview' ? 'text-[#3525cd] font-semibold' : 'text-[#585f6c]'
           }`}
         >
           <LayoutDashboard className="w-5 h-5" />
@@ -834,16 +858,16 @@ export function App() {
           type="button"
           onClick={() => setTab('catalog')}
           className={`flex flex-col items-center gap-0.5 text-[10px] ${
-            tab === 'catalog' ? 'text-[#4f46e5] font-semibold' : 'text-[#6b7280]'
+            tab === 'catalog' ? 'text-[#3525cd] font-semibold' : 'text-[#585f6c]'
           }`}
         >
           <Boxes className="w-5 h-5" />
-          <span>Каталог</span>
+          <span>Инвентарь</span>
         </button>
         <button
           type="button"
           onClick={() => setScannerOpen(true)}
-          className="-mt-5 w-12 h-12 rounded-full bg-[#4f46e5] text-white shadow-lg flex items-center justify-center"
+          className="-mt-6 w-12 h-12 rounded-full bg-[#3525cd] hover:bg-[#4f46e5] text-white shadow-[0_6px_16px_rgba(53,37,205,0.35)] ring-4 ring-[#f9f9ff] flex items-center justify-center transition-transform active:scale-95"
         >
           <QrCode className="w-6 h-6" />
         </button>
@@ -851,7 +875,7 @@ export function App() {
           type="button"
           onClick={() => setTab('locations')}
           className={`flex flex-col items-center gap-0.5 text-[10px] ${
-            tab === 'locations' ? 'text-[#4f46e5] font-semibold' : 'text-[#6b7280]'
+            tab === 'locations' ? 'text-[#3525cd] font-semibold' : 'text-[#585f6c]'
           }`}
         >
           <Warehouse className="w-5 h-5" />
@@ -862,13 +886,14 @@ export function App() {
           onClick={() => setMobileMoreOpen(true)}
           className={`flex flex-col items-center gap-0.5 text-[10px] ${
             tab === 'shopping' || tab === 'history' || tab === 'qr'
-              ? 'text-[#4f46e5] font-semibold'
-              : 'text-[#6b7280]'
+              ? 'text-[#3525cd] font-semibold'
+              : 'text-[#585f6c]'
           }`}
         >
           <MoreHorizontal className="w-5 h-5" />
           <span>Ещё</span>
         </button>
+        </div>
       </nav>
 
       {/* Mobile "Ещё" Bottom Sheet */}
@@ -973,6 +998,7 @@ export function App() {
         onReturnLoan={handleReturnLoan}
         onAddPhoto={handleAddPhoto}
         onDeleteItem={handleDeleteItem}
+        onAdjustQty={handleAdjustQty}
       />
 
       <AddItemModal
@@ -994,6 +1020,7 @@ export function App() {
           setAddDefaultLoc(locId);
           setAddModalOpen(true);
         }}
+        onOpenItem={(item) => setDrawerItemId(item.id)}
       />
 
       <BackupModal

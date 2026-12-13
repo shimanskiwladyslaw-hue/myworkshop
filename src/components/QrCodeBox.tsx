@@ -41,7 +41,7 @@ export function QrCodeBox({ value, size = 96, className = '' }: QrCodeBoxProps) 
       alt={`QR ${value}`}
       width={size}
       height={size}
-      className={`rounded-lg bg-white p-1 border border-[#e5e7eb] ${className}`}
+      className={`rounded-lg bg-white p-1 border border-[#e1e8fd] ${className}`}
     />
   );
 }
@@ -91,7 +91,7 @@ export async function downloadQrLabelPng(
     ctx.fillText(subtitle.slice(0, 26), 320, 185);
   }
 
-  ctx.fillStyle = '#6b7280';
+  ctx.fillStyle = '#777587';
   ctx.font = '16px monospace';
   ctx.fillText(qrValue, 320, 295);
 

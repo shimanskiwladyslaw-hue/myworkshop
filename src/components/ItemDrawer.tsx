@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Camera, HandHelping, MapPin, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
+import { Camera, HandHelping, MapPin, Minus, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { CATEGORY_TREE } from '../data/seed';
 import { InventoryItem, LocationNode } from '../types/inventory';
 import { fileToCompressedDataUrl, formatLocationPath, isLoanOverdue } from '../utils/storage';
@@ -16,6 +16,7 @@ interface ItemDrawerProps {
   onReturnLoan: (itemId: string) => void;
   onAddPhoto: (itemId: string, dataUrl: string) => void;
   onDeleteItem: (itemId: string) => void;
+  onAdjustQty?: (itemId: string, delta: number) => void;
 }
 
 export function ItemDrawer({
@@ -29,6 +30,7 @@ export function ItemDrawer({
   onReturnLoan,
   onAddPhoto,
   onDeleteItem,
+  onAdjustQty,
 }: ItemDrawerProps) {
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [showLoanForm, setShowLoanForm] = useState(false);
@@ -50,6 +52,7 @@ export function ItemDrawer({
   const [editSubcategory, setEditSubcategory] = useState('');
   const [editUnit, setEditUnit] = useState('шт');
   const [editMinStock, setEditMinStock] = useState(1);
+  const [editTags, setEditTags] = useState('');
 
   useEffect(() => {
     setActivePhotoIdx(0);
@@ -72,12 +75,17 @@ export function ItemDrawer({
     setEditSubcategory(sub);
     setEditUnit(item.unit);
     setEditMinStock(item.minStock);
+    setEditTags(item.tags.join(' '));
     setEditing(true);
   };
 
   const saveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editName.trim()) return;
+    const tags = editTags
+      .split(/[\s,]+/)
+      .filter(Boolean)
+      .map((t) => (t.startsWith('#') ? t : `#${t}`));
     onUpdateItem(item.id, {
       name: editName.trim(),
       sku: editSku.trim() || item.sku,
@@ -86,6 +94,7 @@ export function ItemDrawer({
       subcategory: editSubcategory,
       unit: editUnit.trim() || 'шт',
       minStock: Math.max(0, editMinStock),
+      tags,
       specs: { ...item.specs, Категория: editSubcategory },
     });
     setEditing(false);
@@ -107,13 +116,13 @@ export function ItemDrawer({
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex justify-end" onClick={onClose}>
       <div
-        className="w-full max-w-md bg-white h-full border-l border-[#e5e7eb] p-5 overflow-y-auto flex flex-col justify-between gap-5"
+        className="w-full max-w-md bg-white h-full border-l border-[#e1e8fd] p-5 overflow-y-auto flex flex-col justify-between gap-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="text-[11px] font-mono text-[#6b7280]">{item.sku} · {item.brand}</div>
+              <div className="text-[11px] font-mono text-[#777587]">{item.sku} · {item.brand}</div>
               <h2 className="text-lg font-semibold text-[#141b2b] leading-snug">{item.name}</h2>
               <div className="text-xs text-[#4f46e5] mt-0.5">
                 {item.category} / {item.subcategory}
@@ -125,7 +134,7 @@ export function ItemDrawer({
                 title="Редактировать"
                 onClick={() => (editing ? setEditing(false) : startEdit())}
                 className={`p-1.5 rounded-lg cursor-pointer ${
-                  editing ? 'bg-[#eef2ff] text-[#4f46e5]' : 'hover:bg-[#f3f4f6] text-[#6b7280]'
+                  editing ? 'bg-[#e9edff] text-[#4f46e5]' : 'hover:bg-[#f1f3ff] text-[#777587]'
                 }`}
               >
                 <Pencil className="w-4 h-4" />
@@ -133,7 +142,7 @@ export function ItemDrawer({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 rounded-lg hover:bg-[#f3f4f6] text-[#6b7280] cursor-pointer"
+                className="p-1.5 rounded-lg hover:bg-[#f1f3ff] text-[#777587] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -148,20 +157,20 @@ export function ItemDrawer({
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 placeholder="Название"
-                className="w-full h-8 px-2.5 rounded-lg border border-[#e5e7eb] bg-white text-xs"
+                className="w-full h-8 px-2.5 rounded-lg border border-[#e1e8fd] bg-white text-xs"
               />
               <div className="grid grid-cols-2 gap-2">
                 <input
                   value={editSku}
                   onChange={(e) => setEditSku(e.target.value)}
                   placeholder="Артикул"
-                  className="h-8 px-2.5 rounded-lg border border-[#e5e7eb] bg-white text-xs"
+                  className="h-8 px-2.5 rounded-lg border border-[#e1e8fd] bg-white text-xs"
                 />
                 <input
                   value={editBrand}
                   onChange={(e) => setEditBrand(e.target.value)}
                   placeholder="Бренд"
-                  className="h-8 px-2.5 rounded-lg border border-[#e5e7eb] bg-white text-xs"
+                  className="h-8 px-2.5 rounded-lg border border-[#e1e8fd] bg-white text-xs"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -173,7 +182,7 @@ export function ItemDrawer({
                     const grp = CATEGORY_TREE.find((c) => c.name === next);
                     if (grp) setEditSubcategory(grp.subcategories[0]);
                   }}
-                  className="h-8 px-2 rounded-lg border border-[#e5e7eb] bg-white text-xs"
+                  className="h-8 px-2 rounded-lg border border-[#e1e8fd] bg-white text-xs"
                 >
                   {CATEGORY_TREE.map((c) => (
                     <option key={c.name} value={c.name}>
@@ -184,7 +193,7 @@ export function ItemDrawer({
                 <select
                   value={editSubcategory}
                   onChange={(e) => setEditSubcategory(e.target.value)}
-                  className="h-8 px-2 rounded-lg border border-[#e5e7eb] bg-white text-xs"
+                  className="h-8 px-2 rounded-lg border border-[#e1e8fd] bg-white text-xs"
                 >
                   {activeEditGroup.subcategories.map((s) => (
                     <option key={s} value={s}>
@@ -198,7 +207,7 @@ export function ItemDrawer({
                   value={editUnit}
                   onChange={(e) => setEditUnit(e.target.value)}
                   placeholder="Ед. изм."
-                  className="h-8 px-2.5 rounded-lg border border-[#e5e7eb] bg-white text-xs"
+                  className="h-8 px-2.5 rounded-lg border border-[#e1e8fd] bg-white text-xs"
                 />
                 <input
                   type="number"
@@ -206,20 +215,26 @@ export function ItemDrawer({
                   value={editMinStock}
                   onChange={(e) => setEditMinStock(Number(e.target.value))}
                   placeholder="Мин. остаток"
-                  className="h-8 px-2.5 rounded-lg border border-[#e5e7eb] bg-white text-xs tabular-nums"
+                  className="h-8 px-2.5 rounded-lg border border-[#e1e8fd] bg-white text-xs tabular-nums"
                 />
               </div>
+              <input
+                value={editTags}
+                onChange={(e) => setEditTags(e.target.value)}
+                placeholder="Теги: #гарантия #дача"
+                className="w-full h-8 px-2.5 rounded-lg border border-[#e1e8fd] bg-white text-xs"
+              />
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setEditing(false)}
-                  className="h-7 px-3 rounded-lg border border-[#e5e7eb] bg-white text-xs cursor-pointer"
+                  className="h-7 px-3 rounded-lg border border-[#e1e8fd] bg-white text-xs cursor-pointer"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
-                  className="h-7 px-3 rounded-lg bg-[#4f46e5] text-white text-xs font-medium cursor-pointer"
+                  className="h-7 px-3 rounded-lg bg-[#3525cd] text-white text-xs font-medium cursor-pointer"
                 >
                   Сохранить
                 </button>
@@ -227,9 +242,38 @@ export function ItemDrawer({
             </form>
           )}
 
+          {/* Быстрое изменение остатка */}
+          <div className="p-3 rounded-xl bg-[#f8f9fc] border border-[#e1e8fd] flex items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-medium text-[#777587]">Текущий остаток</div>
+              <div className="text-base font-semibold tabular-nums text-[#191c1e]">
+                {item.qty} {item.unit}{' '}
+                <span className="text-xs font-normal text-[#777587]">· мин. {item.minStock}</span>
+              </div>
+            </div>
+            {onAdjustQty && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onAdjustQty(item.id, -1)}
+                  className="w-8 h-8 rounded-lg border border-[#e1e8fd] bg-white hover:bg-[#f2f3f6] flex items-center justify-center cursor-pointer"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAdjustQty(item.id, 1)}
+                  className="w-8 h-8 rounded-lg border border-[#e1e8fd] bg-white hover:bg-[#f2f3f6] flex items-center justify-center cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+
           {/* Галерея фото */}
           <div className="space-y-2">
-            <div className="h-44 rounded-xl bg-[#f9f9ff] border border-[#e5e7eb] flex items-center justify-center overflow-hidden">
+            <div className="h-44 rounded-xl bg-[#f9f9ff] border border-[#e1e8fd] flex items-center justify-center overflow-hidden">
               {mainPhoto && <img src={mainPhoto} alt={item.name} className="max-h-full object-contain" />}
             </div>
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -239,18 +283,18 @@ export function ItemDrawer({
                   type="button"
                   onClick={() => setActivePhotoIdx(idx)}
                   className={`w-12 h-12 rounded-lg border overflow-hidden shrink-0 cursor-pointer ${
-                    idx === activePhotoIdx ? 'border-[#4f46e5] ring-2 ring-[#4f46e5]/20' : 'border-[#e5e7eb]'
+                    idx === activePhotoIdx ? 'border-[#4f46e5] ring-2 ring-[#4f46e5]/20' : 'border-[#e1e8fd]'
                   }`}
                 >
                   <img src={p} alt="" className="w-full h-full object-cover" />
                 </button>
               ))}
-              <label className="w-12 h-12 rounded-lg border border-[#4f46e5] bg-[#eef2ff] hover:bg-[#e2dfff] flex flex-col items-center justify-center text-[10px] text-[#3525cd] font-medium cursor-pointer shrink-0">
+              <label className="w-12 h-12 rounded-lg border border-[#4f46e5] bg-[#e9edff] hover:bg-[#e2dfff] flex flex-col items-center justify-center text-[10px] text-[#3525cd] font-medium cursor-pointer shrink-0">
                 <Camera className="w-4 h-4 mb-0.5" />
                 <span>Камера</span>
                 <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoUpload} />
               </label>
-              <label className="w-12 h-12 rounded-lg border border-dashed border-[#c7c4d8] hover:border-[#4f46e5] flex flex-col items-center justify-center text-[10px] text-[#6b7280] cursor-pointer shrink-0">
+              <label className="w-12 h-12 rounded-lg border border-dashed border-[#c7c4d8] hover:border-[#4f46e5] flex flex-col items-center justify-center text-[10px] text-[#777587] cursor-pointer shrink-0">
                 <span>Файл</span>
                 <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
               </label>
@@ -258,7 +302,7 @@ export function ItemDrawer({
           </div>
 
           {/* Где лежит (Матрёшка) */}
-          <div className="p-3 rounded-xl bg-[#f9f9ff] border border-[#e5e7eb] space-y-2">
+          <div className="p-3 rounded-xl bg-[#f9f9ff] border border-[#e1e8fd] space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[#141b2b] flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-[#4f46e5]" /> Место хранения
@@ -280,7 +324,7 @@ export function ItemDrawer({
                 <select
                   value={targetLoc || item.locationId}
                   onChange={(e) => setTargetLoc(e.target.value)}
-                  className="flex-1 h-8 px-2 rounded-lg border border-[#e5e7eb] bg-white text-xs"
+                  className="flex-1 h-8 px-2 rounded-lg border border-[#e1e8fd] bg-white text-xs"
                 >
                   {locations.map((l) => (
                     <option key={l.id} value={l.id}>
@@ -294,7 +338,7 @@ export function ItemDrawer({
                     onMoveItem(item.id, targetLoc || item.locationId);
                     setMoving(false);
                   }}
-                  className="px-2.5 h-8 rounded-lg bg-[#4f46e5] text-white text-xs cursor-pointer"
+                  className="px-2.5 h-8 rounded-lg bg-[#3525cd] text-white text-xs cursor-pointer"
                 >
                   ОК
                 </button>
@@ -314,7 +358,7 @@ export function ItemDrawer({
           </div>
 
           {/* Выдача / Одолжено (ГдеЛежит) */}
-          <div className="p-3 rounded-xl border border-[#e5e7eb] space-y-2">
+          <div className="p-3 rounded-xl border border-[#e1e8fd] space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[#141b2b] flex items-center gap-1.5">
                 <HandHelping className="w-3.5 h-3.5 text-[#f59e0b]" /> Временная передача
@@ -325,7 +369,7 @@ export function ItemDrawer({
                 <div
                   className={`p-2.5 rounded-lg text-xs ${
                     isLoanOverdue(item.loan.dueDate)
-                      ? 'bg-[#fff1f2] text-[#be123c]'
+                      ? 'bg-[#ffdad6] text-[#93000a]'
                       : 'bg-[#fffbeb] text-[#b45309]'
                   }`}
                 >
@@ -338,7 +382,7 @@ export function ItemDrawer({
                 <button
                   type="button"
                   onClick={() => onReturnLoan(item.id)}
-                  className="w-full h-8 rounded-lg bg-[#4f46e5] text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full h-8 rounded-lg bg-[#3525cd] text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> Отметить возврат на место
                 </button>
@@ -349,25 +393,25 @@ export function ItemDrawer({
                   value={borrower}
                   onChange={(e) => setBorrower(e.target.value)}
                   placeholder="Кому отдали (например, Иван)"
-                  className="w-full h-8 px-2.5 rounded-lg border border-[#e5e7eb] text-xs"
+                  className="w-full h-8 px-2.5 rounded-lg border border-[#e1e8fd] text-xs"
                 />
                 <input
                   type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
-                  className="w-full h-8 px-2.5 rounded-lg border border-[#e5e7eb] text-xs"
+                  className="w-full h-8 px-2.5 rounded-lg border border-[#e1e8fd] text-xs"
                 />
                 <input
                   value={loanNote}
                   onChange={(e) => setLoanNote(e.target.value)}
                   placeholder="Комментарий (необязательно)"
-                  className="w-full h-8 px-2.5 rounded-lg border border-[#e5e7eb] text-xs"
+                  className="w-full h-8 px-2.5 rounded-lg border border-[#e1e8fd] text-xs"
                 />
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => setShowLoanForm(false)}
-                    className="flex-1 h-8 rounded-lg border border-[#e5e7eb] text-xs cursor-pointer"
+                    className="flex-1 h-8 rounded-lg border border-[#e1e8fd] text-xs cursor-pointer"
                   >
                     Отмена
                   </button>
@@ -380,7 +424,7 @@ export function ItemDrawer({
                       setBorrower('');
                       setLoanNote('');
                     }}
-                    className="flex-1 h-8 rounded-lg bg-[#4f46e5] disabled:opacity-50 text-white text-xs font-medium cursor-pointer"
+                    className="flex-1 h-8 rounded-lg bg-[#3525cd] disabled:opacity-50 text-white text-xs font-medium cursor-pointer"
                   >
                     Выдать
                   </button>
@@ -390,7 +434,7 @@ export function ItemDrawer({
               <button
                 type="button"
                 onClick={() => setShowLoanForm(true)}
-                className="w-full h-8 rounded-lg border border-[#e5e7eb] hover:bg-[#f9fafb] text-xs font-medium text-[#141b2b] cursor-pointer"
+                className="w-full h-8 rounded-lg border border-[#e1e8fd] hover:bg-[#f9f9ff] text-xs font-medium text-[#141b2b] cursor-pointer"
               >
                 Одолжить человеку
               </button>
@@ -400,15 +444,15 @@ export function ItemDrawer({
           {/* Характеристики */}
           <div>
             <div className="text-xs font-semibold text-[#141b2b] mb-1.5">Характеристики</div>
-            <div className="divide-y divide-[#e5e7eb] border border-[#e5e7eb] rounded-xl px-3">
+            <div className="divide-y divide-[#e1e8fd] border border-[#e1e8fd] rounded-xl px-3">
               {Object.entries(item.specs).map(([k, v]) => (
                 <div key={k} className="py-2 flex justify-between text-xs">
-                  <span className="text-[#6b7280]">{k}</span>
+                  <span className="text-[#777587]">{k}</span>
                   <span className="font-medium text-[#141b2b]">{v}</span>
                 </div>
               ))}
               <div className="py-2 flex justify-between text-xs">
-                <span className="text-[#6b7280]">Остаток / Мин. запас</span>
+                <span className="text-[#777587]">Остаток / Мин. запас</span>
                 <span className="font-semibold tabular-nums">
                   {item.qty} / {item.minStock} {item.unit}
                 </span>
@@ -417,13 +461,13 @@ export function ItemDrawer({
           </div>
 
           {/* Теги и QR */}
-          <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#f9f9ff] border border-[#e5e7eb]">
+          <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#f9f9ff] border border-[#e1e8fd]">
             <div className="space-y-1.5">
               <div className="text-xs font-semibold text-[#141b2b]">QR-метка предмета</div>
-              <div className="text-[11px] font-mono text-[#6b7280]">{item.qrCode}</div>
+              <div className="text-[11px] font-mono text-[#777587]">{item.qrCode}</div>
               <div className="flex flex-wrap gap-1">
                 {item.tags.map((t) => (
-                  <span key={t} className="px-2 py-0.5 rounded-full bg-white border border-[#e5e7eb] text-[11px]">
+                  <span key={t} className="px-2 py-0.5 rounded-full bg-white border border-[#e1e8fd] text-[11px]">
                     {t}
                   </span>
                 ))}
@@ -433,14 +477,14 @@ export function ItemDrawer({
           </div>
         </div>
 
-        <div className="pt-3 border-t border-[#e5e7eb] flex items-center justify-between gap-2">
+        <div className="pt-3 border-t border-[#e1e8fd] flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => {
               onDeleteItem(item.id);
               onClose();
             }}
-            className="h-9 px-3 rounded-lg border border-[#fecdd3] text-[#be123c] hover:bg-[#fff1f2] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-lg border border-[#fecdd3] text-[#93000a] hover:bg-[#ffdad6] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" /> Удалить
           </button>

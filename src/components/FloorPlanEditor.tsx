@@ -207,7 +207,7 @@ export function FloorPlanEditor({
             value={newRoomName}
             onChange={(e) => setNewRoomName(e.target.value)}
             placeholder="Комната / зона (напр. Спальня)"
-            className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-[#e5e7eb] text-xs bg-white"
+            className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-[#e1e8fd] text-xs bg-white"
           />
           <button
             type="button"
@@ -224,7 +224,7 @@ export function FloorPlanEditor({
             <select
               value={newObjType}
               onChange={(e) => setNewObjType(e.target.value as LocationType)}
-              className="h-8 px-2 rounded-lg border border-[#e5e7eb] text-xs bg-white shrink-0"
+              className="h-8 px-2 rounded-lg border border-[#e1e8fd] text-xs bg-white shrink-0"
             >
               <option value="rack">Стеллаж</option>
               <option value="wardrobe">Шкаф</option>
@@ -238,12 +238,12 @@ export function FloorPlanEditor({
               value={newObjName}
               onChange={(e) => setNewObjName(e.target.value)}
               placeholder="Название (напр. Стеллаж 1)"
-              className="flex-1 min-w-[120px] h-8 px-2.5 rounded-lg border border-[#e5e7eb] text-xs bg-white"
+              className="flex-1 min-w-[120px] h-8 px-2.5 rounded-lg border border-[#e1e8fd] text-xs bg-white"
             />
             <button
               type="button"
               onClick={quickCreateAndPlace}
-              className="h-8 px-2.5 rounded-lg bg-[#4f46e5] text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
+              className="h-8 px-2.5 rounded-lg bg-[#3525cd] text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
               <MapPin className="w-3.5 h-3.5" /> + На схему
             </button>
@@ -256,7 +256,7 @@ export function FloorPlanEditor({
             <select
               value={selectedLocToPlace || childLocations[0]?.id || ''}
               onChange={(e) => setSelectedLocToPlace(e.target.value)}
-              className="flex-1 min-w-0 h-8 px-2 rounded-lg border border-[#e5e7eb] text-xs bg-white"
+              className="flex-1 min-w-0 h-8 px-2 rounded-lg border border-[#e1e8fd] text-xs bg-white"
             >
               {childLocations.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -276,13 +276,13 @@ export function FloorPlanEditor({
 
         {/* 4. Фото чертежа */}
         <div className="flex items-center gap-1.5">
-          <label className="h-8 px-2 rounded-lg border border-[#4f46e5] bg-[#eef2ff] text-[#3525cd] text-xs font-medium inline-flex items-center gap-1 cursor-pointer">
+          <label className="h-8 px-2 rounded-lg border border-[#4f46e5] bg-[#e9edff] text-[#3525cd] text-xs font-medium inline-flex items-center gap-1 cursor-pointer">
             <Camera className="w-3.5 h-3.5" />
             <span>Снять</span>
             <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleUploadBg} />
           </label>
-          <label className="h-8 px-2 rounded-lg border border-[#e5e7eb] bg-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer">
-            <ImagePlus className="w-3.5 h-3.5 text-[#6b7280]" />
+          <label className="h-8 px-2 rounded-lg border border-[#e1e8fd] bg-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer">
+            <ImagePlus className="w-3.5 h-3.5 text-[#777587]" />
             <span>Чертёж</span>
             <input type="file" accept="image/*" className="hidden" onChange={handleUploadBg} />
           </label>
@@ -290,7 +290,7 @@ export function FloorPlanEditor({
             <button
               type="button"
               onClick={() => commitPlan({ ...plan, backgroundUrl: undefined })}
-              className="h-8 px-2 rounded-lg text-xs text-[#be123c] hover:bg-[#fff1f2] cursor-pointer"
+              className="h-8 px-2 rounded-lg text-xs text-[#93000a] hover:bg-[#ffdad6] cursor-pointer"
               title="Убрать фото подложки"
             >
               Без фото
@@ -305,7 +305,7 @@ export function FloorPlanEditor({
           <button
             type="button"
             onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.2).toFixed(2))))}
-            className="h-7 w-7 rounded-md border border-[#e5e7eb] bg-white flex items-center justify-center cursor-pointer"
+            className="h-7 w-7 rounded-md border border-[#e1e8fd] bg-white flex items-center justify-center cursor-pointer"
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
@@ -313,7 +313,7 @@ export function FloorPlanEditor({
           <button
             type="button"
             onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(2))))}
-            className="h-7 w-7 rounded-md border border-[#e5e7eb] bg-white flex items-center justify-center cursor-pointer"
+            className="h-7 w-7 rounded-md border border-[#e1e8fd] bg-white flex items-center justify-center cursor-pointer"
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
@@ -323,7 +323,7 @@ export function FloorPlanEditor({
               setZoom(1);
               setStagePos({ x: 0, y: 0 });
             }}
-            className="h-7 px-2 rounded-md border border-[#e5e7eb] bg-white inline-flex items-center gap-1 text-[11px] cursor-pointer"
+            className="h-7 px-2 rounded-md border border-[#e1e8fd] bg-white inline-flex items-center gap-1 text-[11px] cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" /> Сброс
           </button>
@@ -333,7 +333,7 @@ export function FloorPlanEditor({
           <button
             type="button"
             onClick={deleteSelected}
-            className="h-7 px-2.5 rounded-md bg-[#fff1f2] text-[#be123c] hover:bg-[#ffe4e6] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+            className="h-7 px-2.5 rounded-md bg-[#ffdad6] text-[#93000a] hover:bg-[#ffe4e6] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
           >
             <Trash2 className="w-3 h-3" /> Удалить выбранное
           </button>
@@ -539,7 +539,7 @@ export function FloorPlanEditor({
         </Stage>
       </div>
 
-      <p className="text-[11px] text-[#6b7280]">
+      <p className="text-[11px] text-[#777587]">
         Совет: нажмите на комнату, чтобы изменить её размер или повернуть. Изменения сохраняются автоматически при отпускании.
       </p>
     </div>

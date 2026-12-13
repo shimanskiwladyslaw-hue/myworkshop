@@ -1,15 +1,44 @@
 @import "tailwindcss";
 
 @layer base {
+  :root {
+    --mw-surface: #f8f9fc;
+    --mw-surface-low: #f2f3f6;
+    --mw-surface-container: #edeef1;
+    --mw-surface-high: #e7e8eb;
+    --mw-outline-subtle: #e1e8fd;
+    --mw-outline: #c7c4d8;
+    --mw-primary: #3525cd;
+    --mw-primary-hover: #1e00a9;
+    --mw-primary-fixed: #e2dfff;
+    --mw-on-surface: #191c1e;
+    --mw-on-surface-variant: #464555;
+  }
+
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background-color: #f9f9ff;
-    color: #141b2b;
+    background-color: var(--mw-surface);
+    color: var(--mw-on-surface);
+    -webkit-font-smoothing: antialiased;
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+.mw-card {
+  background-color: #ffffff;
+  border: 1px solid var(--mw-outline-subtle);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.mw-popover {
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 @media print {
@@ -21,5 +50,12 @@
   }
   body {
     background: #ffffff !important;
+  }
+  .qr-print-label {
+    width: 58mm !important;
+    height: 40mm !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    box-shadow: none !important;
   }
 }
